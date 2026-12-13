@@ -18,9 +18,9 @@ local L = {
     classFilter="Class: %s", allClasses="ALL", needsOnly="Needs only", allPlayers="Show all",
     soundOn="Sound: ON", soundOff="Sound: OFF",
     warningText="A tracked blessing is about to expire.",
-    issuesOnly="Issues only", nextTarget="Next target", resetCycle="Reset", cycleProgress="Cycle: %d/%d", noPending="No more players need attention.", nextSelected="Target: %s — cast %s manually.", cycleCleared="Processing cycle reset.",
+    issuesOnly="Issues only", nextTarget="Next target", resetCycle="Reset", cycleProgress="Cycle: %d/%d | Tasks pending: %d | done: %d", noPending="No more players need attention.", nextSelected="Target: %s — cast %s manually.", cycleCleared="Processing cycle reset.",
     expiring="EXPIRING", issueMissing="Missing",
-    sourceYou="Applied by you", sourcePaladin="Other paladin: %s", sourceUnknown="Another paladin (source unavailable)", ownSlotUsed="Your blessing is already active; another one would replace it.",
+    sourceYou="Applied by you", sourcePaladin="Other paladin: %s", sourceUnknown="Another paladin (source unavailable)", ownSlotUsed="Your blessing is already active; another one would replace it.", taskDone="Assignment completed by: %s", taskPending="Assignment pending: %s",
     classNames={WARRIOR="WARRIOR",PALADIN="PALADIN",HUNTER="HUNTER",ROGUE="ROGUE",PRIEST="PRIEST",SHAMAN="SHAMAN",MAGE="MAGE",WARLOCK="WARLOCK",DRUID="DRUID",DEATHKNIGHT="DK"},
   },
   ru = {
@@ -35,9 +35,9 @@ local L = {
     classFilter="Класс: %s", allClasses="ВСЕ", needsOnly="Только без бафов", allPlayers="Все игроки",
     soundOn="Звук: ВКЛ", soundOff="Звук: ВЫКЛ",
     warningText="Скоро закончится благословение.",
-    issuesOnly="Только проблемы", nextTarget="Следующая цель", resetCycle="Сброс", cycleProgress="Обработано: %d/%d", noPending="Нет игроков, требующих внимания.", nextSelected="Цель: %s — вручную примените %s.", cycleCleared="Список обработки сброшен.",
+    issuesOnly="Только проблемы", nextTarget="Следующая цель", resetCycle="Сброс", cycleProgress="Обработано: %d/%d | Заданий: %d | выполнено: %d", noPending="Нет игроков, требующих внимания.", nextSelected="Цель: %s — вручную примените %s.", cycleCleared="Список обработки сброшен.",
     expiring="СКОРО", issueMissing="Нет бафа",
-    sourceYou="Наложено вами", sourcePaladin="Другой паладин: %s", sourceUnknown="Другой паладин (источник не определён)", ownSlotUsed="Ваше благословение уже действует; другое заменит его.",
+    sourceYou="Наложено вами", sourcePaladin="Другой паладин: %s", sourceUnknown="Другой паладин (источник не определён)", ownSlotUsed="Ваше благословение уже действует; другое заменит его.", taskDone="Задание выполнил: %s", taskPending="Ожидает выполнения: %s",
     classNames={WARRIOR="ВОИН",PALADIN="ПАЛАДИН",HUNTER="ОХОТНИК",ROGUE="РАЗБОЙНИК",PRIEST="ЖРЕЦ",SHAMAN="ШАМАН",MAGE="МАГ",WARLOCK="ЧЕРНОКНИЖНИК",DRUID="ДРУИД",DEATHKNIGHT="ДК"},
   },
 }
@@ -204,6 +204,8 @@ local cycleProcessed=0
 local classFilters={"ALL","WARRIOR","PALADIN","HUNTER","ROGUE","PRIEST","SHAMAN","MAGE","WARLOCK","DRUID","DEATHKNIGHT"}
 if DB.soundWarnings==nil then DB.soundWarnings=true end
 local warningState={}
+-- Short-lived per-target assignment state; pruned to the current group every update.
+local assignmentState={}
 local lastWarningSound=0
 local function PlayExpiryWarning()
   if not DB.soundWarnings or not PlaySoundFile then return end
@@ -604,6 +606,38 @@ function PBA.Update()
     entry.assignmentCount=#activePaladins
     entry.hasIssue=(entry.recommendation~=nil or entry.expiring or entry.range==Text("outRange"))
   end
+  -- Track only assignments made to this paladin. A task completes when its aura
+  -- appears (or a refresh extends the recorded expiration). No chat claims or
+  -- permanent GUID history are needed; entries are pruned to live group members.
+  for _,entry in ipairs(entries) do
+    local targetKey=UnitGUID(entry.unit) or entry.name
+    for _,short in ipairs({"BoK","BoM","BoW"}) do
+      local key=targetKey..":"..short
+      local state=assignmentState[key]
+      local aura=entry.buffs[short]
+      if state and state.status=="pending" and aura then
+        local refreshed=(state.baselineExpiration and aura.expiration and aura.expiration>state.baselineExpiration+5)
+        if not state.baselineExpiration or refreshed then
+          state.status="completed"
+          state.completedExpiration=aura.expiration
+          state.completedBy=aura.isOwn and (UnitName("player") or "you") or (aura.casterName or "?")
+        end
+      elseif state and state.status=="completed" then
+        if not aura or (state.completedExpiration and aura.expiration and aura.expiration<state.completedExpiration-5) then
+          assignmentState[key]=nil
+          state=nil
+        end
+      end
+      if entry.recommendation==short and (not state or state.status=="completed") then
+        assignmentState[key]={targetKey=targetKey,short=short,status="pending",baselineExpiration=aura and aura.expiration}
+        state=assignmentState[key]
+      end
+      if state then entry.assignmentStatus=state end
+    end
+  end
+  for key,state in pairs(assignmentState) do
+    if not liveTargets[state.targetKey] then assignmentState[key]=nil end
+  end
   BroadcastPeerClaims(entries)
   table.sort(entries,function(a,b)
     if a.expiring~=b.expiring then return a.expiring end
@@ -651,7 +685,8 @@ function PBA.Update()
       local row=rows[displayed]
       local playerKey=UnitGUID(entry.unit) or entry.name
       local processedMark=processedCycle[playerKey] and "|cff777777✓ |r" or ""
-      row.name:SetText(processedMark.."|cff"..classColor..entry.name.."|r")
+      local taskMark=(entry.assignmentStatus and entry.assignmentStatus.status=="completed") and "|cff35d6a8✓ |r" or ""
+      row.name:SetText(processedMark..taskMark.."|cff"..classColor..entry.name.."|r")
       for _,cell in ipairs(row.buffs) do
         local buff=entry.buffs[cell.short]
         if buff then
@@ -697,6 +732,14 @@ function PBA.Update()
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
         GameTooltip:SetText(UnitName(self.unit) or "?")
         GameTooltip:AddLine(Text("suggestion")..Suggested(unitClass),0.35,0.88,0.82)
+        local tracked=PBA.lastEntriesByUnit and PBA.lastEntriesByUnit[self.unit]
+        if tracked and tracked.assignmentStatus then
+          if tracked.assignmentStatus.status=="completed" then
+            GameTooltip:AddLine(string.format(Text("taskDone"),tracked.assignmentStatus.completedBy or "?"),0.35,0.88,0.62,true)
+          else
+            GameTooltip:AddLine(string.format(Text("taskPending"),tracked.assignmentStatus.short),0.96,0.75,0.28,true)
+          end
+        end
         GameTooltip:Show()
       end)
       row.frame:SetScript("OnLeave",function() GameTooltip:Hide() end)
@@ -718,11 +761,15 @@ function PBA.Update()
     if GetTime()-seen<30 then activePeers=activePeers+1 else peerLastSeen[guid]=nil; peerRoles[guid]=nil end
   end
   peerInfo:SetText(string.format(Text("peerStatus"),activePeers))
-  local eligible=0
+  local eligible,pendingTasks,completedTasks=0,0,0
   for _,entry in ipairs(entries) do
     if entry.recommendation then eligible=eligible+1 end
+    if entry.assignmentStatus then
+      if entry.assignmentStatus.status=="completed" then completedTasks=completedTasks+1
+      else pendingTasks=pendingTasks+1 end
+    end
   end
-  cycleInfo:SetText(string.format(Text("cycleProgress"),cycleProcessed,eligible))
+  cycleInfo:SetText(string.format(Text("cycleProgress"),cycleProcessed,eligible,pendingTasks,completedTasks))
   UpdateLabels()
 end
 
