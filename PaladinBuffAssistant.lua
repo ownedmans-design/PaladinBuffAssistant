@@ -20,6 +20,7 @@ local L = {
     warningText="A tracked blessing is about to expire.",
     issuesOnly="Issues only", nextTarget="Next target", resetCycle="Reset", cycleProgress="Cycle: %d/%d", noPending="No more players need attention.", nextSelected="Target: %s — cast %s manually.", cycleCleared="Processing cycle reset.",
     expiring="EXPIRING", issueMissing="Missing",
+    sourceYou="Applied by you", sourcePaladin="Other paladin: %s", sourceUnknown="Another paladin (source unavailable)", ownSlotUsed="Your blessing is already active; another one would replace it.",
     classNames={WARRIOR="WARRIOR",PALADIN="PALADIN",HUNTER="HUNTER",ROGUE="ROGUE",PRIEST="PRIEST",SHAMAN="SHAMAN",MAGE="MAGE",WARLOCK="WARLOCK",DRUID="DRUID",DEATHKNIGHT="DK"},
   },
   ru = {
@@ -36,6 +37,7 @@ local L = {
     warningText="Скоро закончится благословение.",
     issuesOnly="Только проблемы", nextTarget="Следующая цель", resetCycle="Сброс", cycleProgress="Обработано: %d/%d", noPending="Нет игроков, требующих внимания.", nextSelected="Цель: %s — вручную примените %s.", cycleCleared="Список обработки сброшен.",
     expiring="СКОРО", issueMissing="Нет бафа",
+    sourceYou="Наложено вами", sourcePaladin="Другой паладин: %s", sourceUnknown="Другой паладин (источник не определён)", ownSlotUsed="Ваше благословение уже действует; другое заменит его.",
     classNames={WARRIOR="ВОИН",PALADIN="ПАЛАДИН",HUNTER="ОХОТНИК",ROGUE="РАЗБОЙНИК",PRIEST="ЖРЕЦ",SHAMAN="ШАМАН",MAGE="МАГ",WARLOCK="ЧЕРНОКНИЖНИК",DRUID="ДРУИД",DEATHKNIGHT="ДК"},
   },
 }
@@ -66,12 +68,31 @@ end
 local function BlessingStatus(unit)
   local found = {}
   for i=1,40 do
-    local name, _, _, _, _, duration, expiration = UnitBuff(unit,i)
+    local name, _, _, _, _, duration, expiration, caster = UnitBuff(unit,i)
     if not name then break end
     local blessing = blessingNames[name]
     if blessing then
       local remaining = (expiration and expiration > 0) and math.max(0, expiration - GetTime()) or nil
-      found[blessing.short] = { text=remaining and FormatTime(remaining) or "∞", seconds=remaining, expiration=expiration, greater=blessing.greater }
+      local isOwn = caster and ((UnitIsUnit and UnitIsUnit(caster,"player")) or caster=="player") or false
+      local casterName = caster and UnitName(caster) or nil
+      local casterClass
+      if caster and UnitExists(caster) then
+        local _,classToken=UnitClass(caster)
+        casterClass=classToken
+      end
+      local current=found[blessing.short]
+      if not current or isOwn then
+        found[blessing.short] = {
+          text=remaining and FormatTime(remaining) or "∞",
+          seconds=remaining, expiration=expiration, greater=blessing.greater,
+          caster=caster, casterName=casterName, isOwn=isOwn,
+          fromOtherPaladin=(not isOwn and casterClass=="PALADIN") or false,
+        }
+      end
+      if isOwn then
+        found.ownBlessing=true
+        found.ownBlessingShort=blessing.short
+      end
     end
   end
   return found, next(found) ~= nil
@@ -101,17 +122,22 @@ local function BuffPriority(class, buffs)
   return missing
 end
 local function RecommendedBuff(class,buffs)
+  -- A player can hold one blessing from each paladin. If our own blessing is
+  -- already active, another one from us would replace it; only suggest refreshing it.
+  if buffs.ownBlessing then
+    local own=buffs[buffs.ownBlessingShort]
+    if own and own.seconds and own.seconds>0 and own.seconds<=120 then return buffs.ownBlessingShort end
+    return nil
+  end
   local first,second=string.match(Suggested(class),"(%w+)%s*/%s*(%w+)")
   if first and not buffs[first] then return first end
   if second and not buffs[second] then return second end
-  local soonest,short
+  -- If other paladins already supplied both preferred blessings, a third paladin
+  -- can still contribute the remaining blessing using their own separate slot.
   for _,key in ipairs({"BoK","BoM","BoW"}) do
-    local buff=buffs[key]
-    if buff and buff.seconds and buff.seconds>0 and buff.seconds<=120 and (not soonest or buff.seconds<soonest) then
-      soonest=buff.seconds; short=key
-    end
+    if not buffs[key] then return key end
   end
-  return short
+  return nil
 end
 local function HasExpiringBuff(buffs)
   for _,key in ipairs({"BoK","BoM","BoW"}) do
@@ -276,6 +302,17 @@ for i=1,16 do
     holder:SetScript("OnEnter",function(self)
       GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
       GameTooltip:SetText(short.." - "..(spellName or "Blessing"))
+      local current=row.unit and PBA.lastEntriesByUnit and PBA.lastEntriesByUnit[row.unit]
+      local aura=current and current.buffs and current.buffs[short]
+      if aura then
+        if aura.isOwn then
+          GameTooltip:AddLine(Text("sourceYou"),0.35,0.88,0.62,true)
+        elseif aura.fromOtherPaladin and aura.casterName then
+          GameTooltip:AddLine(string.format(Text("sourcePaladin"),aura.casterName),0.35,0.88,0.82,true)
+        elseif aura.fromOtherPaladin then
+          GameTooltip:AddLine(Text("sourceUnknown"),0.35,0.88,0.82,true)
+        end
+      end
       GameTooltip:AddLine(Text("selectHint"),0.7,0.8,0.8,true)
       GameTooltip:Show()
     end)
@@ -400,6 +437,8 @@ function PBA.Update()
     return (a.name or "") < (b.name or "")
   end)
   PBA.lastEntries=entries
+  PBA.lastEntriesByUnit={}
+  for _,entry in ipairs(entries) do PBA.lastEntriesByUnit[entry.unit]=entry end
 
   local count=#entries
   local needsBuff=0
