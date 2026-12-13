@@ -9,7 +9,7 @@ local L = {
   en = {
     title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker",
     player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
-    close="Close", language="RU", announce="Announce buffs",
+    close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
         available="Available", none="No blessing detected",
     hint="Use /pba to show or hide",
@@ -18,7 +18,7 @@ local L = {
   ru = {
     title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда",
     player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
-    close="Закрыть", language="EN", announce="Сообщить о бафах",
+    close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
     hint="Команда /pba — показать или скрыть окно",
@@ -165,7 +165,9 @@ for i=1,16 do
   -- Ask the Forever client for each spell's actual icon texture.
   -- This avoids hard-coded WotLK icon guesses and follows the client's spell data.
   for j, spell in ipairs({20217,19740,19742}) do
-    local holder = CreateFrame("Frame",nil,row)
+    local short = ({"BoK","BoM","BoW"})[j]
+    local spellName = GetSpellInfo(spell)
+    local holder = CreateFrame("Button",nil,row)
     holder:SetSize(48,18)
     holder:SetPoint("LEFT",name,"RIGHT",4+(j-1)*50,0)
     local icon = holder:CreateTexture(nil,"ARTWORK")
@@ -174,7 +176,20 @@ for i=1,16 do
     icon:SetTexture(iconTexture or "Interface/Icons/INV_Misc_QuestionMark")
     local timer = holder:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(28); timer:SetJustifyH("LEFT")
-    buffs[j]={icon=icon,timer=timer,short=({"BoK","BoM","BoW"})[j]}
+    holder:SetScript("OnClick",function()
+      if row.unit and UnitExists(row.unit) then
+        TargetUnit(row.unit)
+        DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..Text("clickHint")..(spellName or short))
+      end
+    end)
+    holder:SetScript("OnEnter",function(self)
+      GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+      GameTooltip:SetText(short.." - "..(spellName or "Blessing"))
+      GameTooltip:AddLine(Text("selectHint"),0.7,0.8,0.8,true)
+      GameTooltip:Show()
+    end)
+    holder:SetScript("OnLeave",function() GameTooltip:Hide() end)
+    buffs[j]={icon=icon,timer=timer,short=short,button=holder}
   end
   local range=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
   range:SetPoint("RIGHT",-5,0); range:SetWidth(68); range:SetJustifyH("RIGHT")
