@@ -7,6 +7,7 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 - Group-size modes: switch the roster display between 5, 10, 20 and 40 players. The 40-player mode uses a scrollable roster so all raid members remain accessible without making the main window excessively tall.
 - Scrollable roster with up to 40 reusable player rows; the selected group-size mode controls how many filtered players are displayed.
 - ElvUI-inspired visual refresh: compact dark panels, teal accent hierarchy, consistent Friz Quadrata typography, custom flat buttons with hover/pressed states, subtle row hover highlights and clearer status text.
+- Forever two-part character names are displayed as `Main Secondary`; full-name matching is used for group paladin discovery and Whisper requests, with a unique-main-name fallback only when it is unambiguous.
 - Party and raid blessing icons with remaining-duration timers for each player (BoK, BoM and BoW), refreshed every second.
 - Greater Blessing variants are identified with a `G` marker (or `Б` in Russian) next to their remaining timer.
 - Whisper request queue: players can whisper `BoK`, `BoM`, `BoW` (also `Kings`, `Might`, `Wisdom`); click the request button to select the requester as your target.
