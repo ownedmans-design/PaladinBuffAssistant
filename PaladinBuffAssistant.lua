@@ -475,7 +475,7 @@ langButton:SetPoint("TOPRIGHT",-38,-63)
 
 settingsPanel=CreateFrame("Frame",nil,frame,"BackdropTemplate")
 settingsPanel:SetSize(194,184)
-settingsPanel:SetPoint("TOPRIGHT",frame,"TOPRIGHT",194,-58)
+settingsPanel:SetPoint("TOPRIGHT",frame,"TOPRIGHT",-8,-58)
 Skin(settingsPanel,C.panel)
 settingsPanel:SetFrameStrata("DIALOG")
 settingsPanel:Hide()
