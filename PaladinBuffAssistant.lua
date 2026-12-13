@@ -7,7 +7,7 @@ if DB.language ~= "ru" and DB.language ~= "en" then DB.language = "en" end
 
 local L = {
   en = {
-    title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker", coordination="Paladins: %d | Missing: BoK %d  BoM %d  BoW %d", sourceOwnMark="Y", sourcePaladinMark="P", sourceUnknownMark="?", peerStatus="PBA peers: %d",
+    title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker", coordination="Paladins: %d | Missing: BoK %d  BoM %d  BoW %d", sourceOwnMark="Y", sourcePaladinMark="P", sourceUnknownMark="?", peerStatus="PBA peers: %d", assignedToYou="Assigned to you: %s", assignMark=">",
     player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
     close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
@@ -24,7 +24,7 @@ local L = {
     classNames={WARRIOR="WARRIOR",PALADIN="PALADIN",HUNTER="HUNTER",ROGUE="ROGUE",PRIEST="PRIEST",SHAMAN="SHAMAN",MAGE="MAGE",WARLOCK="WARLOCK",DRUID="DRUID",DEATHKNIGHT="DK"},
   },
   ru = {
-    title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда", coordination="Паладинов: %d | Нет бафа: BoK %d  BoM %d  BoW %d", sourceOwnMark="Я", sourcePaladinMark="П", sourceUnknownMark="?", peerStatus="Паладинов с PBA: %d",
+    title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда", coordination="Паладинов: %d | Нет бафа: BoK %d  BoM %d  BoW %d", sourceOwnMark="Я", sourcePaladinMark="П", sourceUnknownMark="?", peerStatus="Паладинов с PBA: %d", assignedToYou="Назначено вам: %s", assignMark=">",
     player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
     close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
@@ -256,8 +256,8 @@ local function GetPaladinRole()
   local bestRole,bestPoints="BALANCED",-1
   local roleByTab={[1]="HOLY",[2]="PROTECTION",[3]="RETRIBUTION"}
   for tab=1,3 do
-    local _,_,points=GetTalentTabInfo(tab,false,false,activeGroup)
-    points=tonumber(points) or 0
+    local ok,_,_,points=pcall(GetTalentTabInfo,tab,false,false,activeGroup)
+    points=ok and (tonumber(points) or 0) or 0
     if points>bestPoints then bestPoints=points; bestRole=roleByTab[tab] end
   end
   if bestPoints<=0 then return "BALANCED" end
@@ -437,6 +437,8 @@ for i=1,16 do
         elseif aura.caster then
           GameTooltip:AddLine(Text("sourceUnknown"),0.75,0.75,0.75,true)
         end
+      elseif current and current.recommendation==short then
+        GameTooltip:AddLine(string.format(Text("assignedToYou"),short),0.35,0.88,0.62,true)
       end
       GameTooltip:AddLine(Text("selectHint"),0.7,0.8,0.8,true)
       GameTooltip:Show()
@@ -623,7 +625,11 @@ function PBA.Update()
         else
           cell.timer:SetText("--")
           cell.timer:SetTextColor(0.52,0.56,0.58)
-          cell.source:SetText("")
+          if entry.recommendation==cell.short then
+            cell.source:SetText(Text("assignMark")); cell.source:SetTextColor(0.35,0.88,0.62)
+          else
+            cell.source:SetText("")
+          end
           cell.icon:SetAlpha(0.28)
         end
       end
