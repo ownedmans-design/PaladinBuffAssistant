@@ -12,7 +12,7 @@ local L = {
     close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
         available="Available", none="No blessing detected",
-    hint="Use /pba to show or hide",
+    hint="Use /pba to show or hide", settings="Settings", profile="Profile: %s", compact="Compact: %s", on="ON", off="OFF", width="Width: %d", height="Height: %d", opacity="Opacity: %d%%", resetPosition="Reset position", closeSettings="Close",
     suggestion="Suggested: ",
     coverage="Full coverage: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Aura coverage: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Expiring ≤5m: %d",
     classFilter="Class: %s", allClasses="ALL", needsOnly="Needs only", allPlayers="Show all",
@@ -29,7 +29,7 @@ local L = {
     close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
-    hint="Команда /pba — показать или скрыть окно",
+    hint="Команда /pba — показать или скрыть окно", settings="Настройки", profile="Профиль: %s", compact="Компактный режим: %s", on="ВКЛ", off="ВЫКЛ", width="Ширина: %d", height="Высота: %d", opacity="Прозрачность: %d%%", resetPosition="Сбросить позицию", closeSettings="Закрыть",
     suggestion="Подходит: ",
     coverage="Полное покрытие: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Покрытие: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Истекают ≤5м: %d",
     classFilter="Класс: %s", allClasses="ВСЕ", needsOnly="Только без бафов", allPlayers="Все игроки",
@@ -177,10 +177,29 @@ local function MakeButton(parent, width, height, label, onClick)
 end
 
 local frame=CreateFrame("Frame","PaladinBuffAssistantFrame",UIParent)
-frame:SetWidth(390); frame:SetHeight(520); frame:SetPoint("CENTER")
+local function SaveFramePosition()
+  local point,_,relativePoint,x,y=frame:GetPoint(1)
+  DB.position={point=point or "CENTER",relativePoint=relativePoint or point or "CENTER",x=x or 0,y=y or 0}
+end
+local function RestoreFramePosition()
+  frame:ClearAllPoints()
+  local p=DB.position
+  if type(p)=="table" and type(p.point)=="string" and type(p.relativePoint)=="string" and type(p.x)=="number" and type(p.y)=="number" then
+    frame:SetPoint(p.point,UIParent,p.relativePoint,p.x,p.y)
+  else
+    frame:SetPoint("CENTER")
+  end
+end
+DB.panelWidth=math.max(360,math.min(480,tonumber(DB.panelWidth) or 390))
+DB.panelHeight=math.max(520,math.min(680,tonumber(DB.panelHeight) or 520))
+DB.panelAlpha=math.max(0.55,math.min(1,tonumber(DB.panelAlpha) or 1))
+DB.compact=DB.compact==true
+DB.profile=({raid10=true,raid25=true,raid40=true,dungeon=true})[DB.profile] and DB.profile or "raid10"
+frame:SetSize(DB.panelWidth,DB.panelHeight); RestoreFramePosition()
 frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
-frame:SetScript("OnDragStart",frame.StartMoving); frame:SetScript("OnDragStop",frame.StopMovingOrSizing)
-Skin(frame,C.bg); frame:Hide()
+frame:SetScript("OnDragStart",frame.StartMoving)
+frame:SetScript("OnDragStop",function(self) self:StopMovingOrSizing(); SaveFramePosition() end)
+Skin(frame,C.bg); frame:SetAlpha(DB.panelAlpha); frame:SetScale(DB.compact and 0.9 or 1); frame:Hide()
 
 local header=CreateFrame("Frame",nil,frame)
 header:SetPoint("TOPLEFT",1,-1); header:SetPoint("TOPRIGHT",-1,-1); header:SetHeight(56)
@@ -195,8 +214,10 @@ local subtitle=header:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 subtitle:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-4); subtitle:SetText(Text("subtitle"))
 local close=CreateFrame("Button",nil,frame,"UIPanelCloseButton")
 close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() frame:Hide() end)
+settingsButton=MakeButton(frame,24,20,"⚙",function() if settingsPanel:IsShown() then settingsPanel:Hide() else settingsPanel:Show() end end)
+settingsButton:SetPoint("RIGHT",close,"LEFT",-2,0)
 
-local langButton, announceButton, requestButton, classButton, needsButton, soundButton, nextButton, resetButton
+local langButton, announceButton, requestButton, classButton, needsButton, soundButton, nextButton, resetButton, settingsButton
 local classFilterIndex=1
 local needsOnly=false
 local processedCycle={}
@@ -389,6 +410,14 @@ local function UpdateLabels()
   if nextButton then nextButton:SetText(Text("nextTarget")) end
   if resetButton then resetButton:SetText(Text("resetCycle")) end
   if soundButton then soundButton:SetText(DB.soundWarnings and Text("soundOn") or Text("soundOff")) end
+  if settingsButton then settingsButton:SetText("⚙") end
+  if profileButton then profileButton:SetText(string.format(Text("profile"),profileNames[DB.profile] or DB.profile)) end
+  if compactButton then compactButton:SetText(string.format(Text("compact"),DB.compact and Text("on") or Text("off"))) end
+  if widthButton then widthButton:SetText(string.format(Text("width"),DB.panelWidth)) end
+  if heightButton then heightButton:SetText(string.format(Text("height"),DB.panelHeight)) end
+  if alphaButton then alphaButton:SetText(string.format(Text("opacity"),math.floor(DB.panelAlpha*100+0.5))) end
+  if positionButton then positionButton:SetText(Text("resetPosition")) end
+  if closeSettingsButton then closeSettingsButton:SetText(Text("closeSettings")) end
 end
 langButton=MakeButton(frame,48,22,Text("language"),function()
   DB.language=(DB.language=="en") and "ru" or "en"
