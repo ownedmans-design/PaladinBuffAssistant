@@ -32,6 +32,7 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 - English/Russian interface toggle; the announcement is sent in the selected language.
 - One-click chat announcement listing the blessings you can provide.
 - `/pba` shows or hides the window.
+- Version 1.0 window settings: save the panel position between sessions; adjust width and height; cycle panel opacity; toggle compact scale; restore the default position; and switch between Raid 10, Raid 25, Raid 40 and Dungeon size presets. Settings are stored in `PaladinBuffAssistantDB` and persist between sessions.
 
 ## Blessing abbreviations
 | Abbreviation | English name | Meaning |
