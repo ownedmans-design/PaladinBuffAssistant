@@ -4,8 +4,10 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 
 ## Features
 - Dark, compact panel with teal accents, draggable title bar and class-colored names.
-- Party and raid blessing status.
-- English/Russian interface toggle (saved between sessions).
+- Party and raid blessing timers for each player (BoK, BoM and BoW), refreshed every second.
+- Range status for each group member.
+- Click a player row to select that group member as your target before casting a blessing.
+- English/Russian interface toggle; the announcement is sent in the selected language.
 - One-click chat announcement listing the blessings you can provide.
 - `/pba` shows or hides the window.
 
@@ -15,17 +17,16 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 | **BoK** | Blessing of Kings | Короли |
 | **BoM** | Blessing of Might | Мощь |
 | **BoW** | Blessing of Wisdom | Мудрость |
-| **BoL** | Blessing of Light | Свет |
 
-**WoW Forever note:** the current Forever paladin changes remove Blessing of Sanctuary; Salvation is no longer a blessing and can stack with another blessing. The announcement therefore offers BoK, BoM, BoW and BoL, not Sanctuary or Salvation.
+Blessing of Light (BoL) is not included in the addon's tracked/announced list.
 
 ## Chat announcement
-The button sends a group message (RAID/PARTY), or SAY when solo. It asks players to whisper the English abbreviation: `BoK`, `BoM`, `BoW`, or `BoL`.
+The button sends a group message (RAID/PARTY), or SAY when solo. The text follows the selected RU/EN language and asks players to whisper one of: `BoK`, `BoM`, or `BoW`.
 
 ## Installation
 1. Download this repository.
 2. Place the folder in `Interface/AddOns/PaladinBuffAssistant/`.
 3. Enable the addon at the character selection screen.
 
-## Compatibility
-The addon uses the Wrath-style 3.3.5 API used by the current Forever client. Please test in-game; client builds and server-side class changes can evolve.
+## Compatibility and notes
+The addon uses the Wrath-style 3.3.5 API. Range detection first tries `IsSpellInRange` for Blessing of Might and falls back to `CheckInteractDistance` when needed. The fallback is an approximate interaction-distance check, not an exact blessing spell-range measurement. Click a group member's row to make them your target; the addon does not automatically cast spells.
