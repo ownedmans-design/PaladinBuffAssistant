@@ -184,11 +184,19 @@ local function HasExpiringBuff(buffs)
 end
 
 local C = {
-  bg={0.055,0.063,0.075,0.97}, panel={0.09,0.105,0.12,1},
-  header={0.12,0.14,0.16,1}, accent={0.12,0.62,0.58,1},
-  border={0.20,0.23,0.25,1}, text={0.90,0.92,0.93,1},
-  muted={0.57,0.62,0.65,1}, good={0.30,0.82,0.58,1}, bad={0.95,0.39,0.36,1},
+  bg={0.035,0.043,0.052,0.98}, panel={0.075,0.086,0.098,1},
+  header={0.055,0.067,0.078,1}, accent={0.05,0.72,0.62,1},
+  border={0.16,0.20,0.22,1}, text={0.90,0.93,0.94,1},
+  muted={0.57,0.64,0.67,1}, good={0.30,0.84,0.62,1}, bad={0.96,0.38,0.34,1},
+  button={0.105,0.13,0.145,1}, buttonHover={0.14,0.22,0.22,1},
+  buttonPressed={0.045,0.36,0.32,1}, rowHover={0.10,0.20,0.19,0.72},
 }
+local FONT="Fonts\\FRIZQT__.TTF"
+local function SetFontStyle(fs,size,flags,color)
+  if not fs then return end
+  fs:SetFont(FONT,size or 11,flags or "")
+  if color then fs:SetTextColor(unpack(color)) end
+end
 local function Skin(frame, color)
   frame:SetBackdrop({
     bgFile="Interface/Buttons/WHITE8X8",
@@ -200,18 +208,40 @@ local function Skin(frame, color)
   frame:SetBackdropBorderColor(unpack(C.border))
 end
 local function MakeButton(parent, width, height, label, onClick)
-  local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate, BackdropTemplate")
-  b:SetWidth(width); b:SetHeight(height); b:SetText(label)
+  local b=CreateFrame("Button",nil,parent,"BackdropTemplate")
+  b:SetSize(width,height)
+  b:SetText(label)
   b:SetScript("OnClick",onClick)
   b:SetNormalFontObject(GameFontNormalSmall)
   b:SetHighlightFontObject(GameFontHighlightSmall)
+  b:SetDisabledFontObject(GameFontDisableSmall)
   b:SetBackdrop({
     bgFile="Interface/Buttons/WHITE8X8",
     edgeFile="Interface/Buttons/WHITE8X8",
     edgeSize=1, insets={left=1,right=1,top=1,bottom=1}
   })
-  b:SetBackdropColor(0.13,0.17,0.18,1)
-  b:SetBackdropBorderColor(unpack(C.accent))
+  b:SetBackdropColor(unpack(C.button))
+  b:SetBackdropBorderColor(unpack(C.border))
+  local text=b:GetFontString()
+  SetFontStyle(text,10,"OUTLINE",C.text)
+  b:SetScript("OnEnter",function(self)
+    if self:IsEnabled() then
+      self:SetBackdropColor(unpack(C.buttonHover))
+      self:SetBackdropBorderColor(unpack(C.accent))
+      if text then text:SetTextColor(unpack(C.accent)) end
+    end
+  end)
+  b:SetScript("OnLeave",function(self)
+    self:SetBackdropColor(unpack(C.button))
+    self:SetBackdropBorderColor(unpack(C.border))
+    if text then text:SetTextColor(unpack(C.text)) end
+  end)
+  b:SetScript("OnMouseDown",function(self)
+    if self:IsEnabled() then self:SetBackdropColor(unpack(C.buttonPressed)) end
+  end)
+  b:SetScript("OnMouseUp",function(self)
+    if self:IsEnabled() then self:SetBackdropColor(unpack(C.buttonHover)) end
+  end)
   return b
 end
 
@@ -250,8 +280,10 @@ accent:SetTexture("Interface/Buttons/WHITE8X8")
 accent:SetPoint("TOPLEFT",0,0); accent:SetPoint("BOTTOMLEFT",0,0); accent:SetWidth(3)
 accent:SetVertexColor(unpack(C.accent))
 local title=header:CreateFontString(nil,"OVERLAY","GameFontNormalLarge")
+SetFontStyle(title,16,"OUTLINE",C.text)
 title:SetPoint("TOPLEFT",14,-10); title:SetText(Text("title"))
 local subtitle=header:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+SetFontStyle(subtitle,9,"",C.muted)
 subtitle:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-4); subtitle:SetText(Text("subtitle"))
 local close=CreateFrame("Button",nil,frame,"UIPanelCloseButton")
 close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() frame:Hide() end)
@@ -480,6 +512,7 @@ Skin(settingsPanel,C.panel)
 settingsPanel:SetFrameStrata("DIALOG")
 settingsPanel:Hide()
 local settingsTitle=settingsPanel:CreateFontString(nil,"OVERLAY","GameFontNormal")
+SetFontStyle(settingsTitle,12,"OUTLINE",C.accent)
 settingsTitle:SetPoint("TOPLEFT",10,-9)
 settingsTitle:SetText(Text("settings"))
 local function ApplyWindowSettings()
@@ -527,14 +560,19 @@ closeSettingsButton=MakeButton(settingsPanel,174,18,"",function() settingsPanel:
 closeSettingsButton:SetPoint("TOPLEFT",10,-165)
 
 local info=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+SetFontStyle(info,9,"",C.muted)
 info:SetPoint("TOPLEFT",14,-66); info:SetText(Text("hint"))
 local peerInfo=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+SetFontStyle(peerInfo,9,"",C.accent)
 peerInfo:SetPoint("TOPRIGHT",-14,-66); peerInfo:SetText(string.format(Text("peerStatus"),0))
 local coverage=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+SetFontStyle(coverage,10,"",C.text)
 coverage:SetPoint("TOPLEFT",14,-80); coverage:SetText("")
 local coordination=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+SetFontStyle(coordination,9,"",C.muted)
 coordination:SetPoint("TOPLEFT",14,-116); coordination:SetText("")
 local dashboard=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+SetFontStyle(dashboard,9,"",C.accent)
 dashboard:SetPoint("TOPLEFT",14,-132); dashboard:SetText("")
 classButton=MakeButton(frame,112,18,"",function()
   classFilterIndex=classFilterIndex%#classFilters+1
@@ -568,7 +606,12 @@ for i=1,40 do
   local row=CreateFrame("Button",nil,rosterContent,"BackdropTemplate")
   row:SetHeight(19); row:SetPoint("TOPLEFT",0,-(i-1)*20); row:SetPoint("TOPRIGHT",-2,-(i-1)*20)
   Skin(row,(i%2==0) and C.panel or C.bg)
+  local rowHighlight=row:CreateTexture(nil,"HIGHLIGHT")
+  rowHighlight:SetAllPoints()
+  rowHighlight:SetTexture("Interface/Buttons/WHITE8X8")
+  rowHighlight:SetVertexColor(unpack(C.rowHover))
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+  SetFontStyle(name,10,"",C.text)
   name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
   local buffs = {}
   -- Ask the Forever client for each spell's actual icon texture.
@@ -584,9 +627,10 @@ for i=1,40 do
     local iconTexture = SpellIcon(spell)
     icon:SetTexture(iconTexture or "Interface/Icons/INV_Misc_QuestionMark")
     local timer = holder:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    SetFontStyle(timer,9,"",C.text)
     timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(30); timer:SetJustifyH("LEFT")
     local source = holder:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-    source:SetFont("Fonts\\FRIZQT__.TTF",8,"OUTLINE")
+    SetFontStyle(source,8,"OUTLINE",C.accent)
     source:SetPoint("TOPRIGHT",icon,"TOPRIGHT",2,3)
     source:SetWidth(9); source:SetJustifyH("RIGHT")
     holder:SetScript("OnClick",function()
@@ -620,6 +664,7 @@ for i=1,40 do
     buffs[j]={icon=icon,timer=timer,source=source,short=short,button=holder}
   end
   local range=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  SetFontStyle(range,8,"",C.muted)
   range:SetPoint("RIGHT",-5,0); range:SetWidth(68); range:SetJustifyH("RIGHT")
   rows[i]={frame=row,name=name,buffs=buffs,range=range,unit=nil}
 end
@@ -666,6 +711,7 @@ requestButton=MakeButton(frame,174,26,Text("requestNone"),function()
 end)
 requestButton:SetPoint("BOTTOMRIGHT",-14,12)
 local cycleInfo=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+SetFontStyle(cycleInfo,9,"",C.muted)
 cycleInfo:SetPoint("BOTTOM",0,70); cycleInfo:SetText("")
 nextButton=MakeButton(frame,142,24,Text("nextTarget"),function()
   local candidates={}
