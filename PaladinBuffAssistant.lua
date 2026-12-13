@@ -7,7 +7,7 @@ if DB.language ~= "ru" and DB.language ~= "en" then DB.language = "en" end
 
 local L = {
   en = {
-    title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker", coordination="Paladins: %d | Missing: BoK %d  BoM %d  BoW %d", sourceOwnMark="Y", sourcePaladinMark="P", sourceUnknownMark="?",
+    title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker", coordination="Paladins: %d | Missing: BoK %d  BoM %d  BoW %d", sourceOwnMark="Y", sourcePaladinMark="P", sourceUnknownMark="?", peerStatus="PBA peers: %d",
     player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
     close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
@@ -24,7 +24,7 @@ local L = {
     classNames={WARRIOR="WARRIOR",PALADIN="PALADIN",HUNTER="HUNTER",ROGUE="ROGUE",PRIEST="PRIEST",SHAMAN="SHAMAN",MAGE="MAGE",WARLOCK="WARLOCK",DRUID="DRUID",DEATHKNIGHT="DK"},
   },
   ru = {
-    title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда", coordination="Паладинов: %d | Нет бафа: BoK %d  BoM %d  BoW %d", sourceOwnMark="Я", sourcePaladinMark="П", sourceUnknownMark="?",
+    title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда", coordination="Паладинов: %d | Нет бафа: BoK %d  BoM %d  BoW %d", sourceOwnMark="Я", sourcePaladinMark="П", sourceUnknownMark="?", peerStatus="Паладинов с PBA: %d",
     player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
     close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
@@ -230,6 +230,80 @@ local function CheckExpiryWarnings(unit,buffs)
   end
 end
 local pendingRequests = {}
+local ADDON_PREFIX="PBA1"
+local peerClaims={}
+local peerLastSeen={}
+local lastClaimBroadcast=0
+local ownGUID=UnitGUID("player")
+local function GroupChannel()
+  if GetNumRaidMembers and GetNumRaidMembers()>0 then return "RAID" end
+  if GetNumPartyMembers and GetNumPartyMembers()>0 then return "PARTY" end
+  return nil
+end
+local function FindGroupPaladin(sender)
+  local shortName=(sender or ""):match("^[^-]+") or sender
+  local total=(GetNumRaidMembers and GetNumRaidMembers()>0) and GetNumRaidMembers() or ((GetNumPartyMembers and GetNumPartyMembers()>0) and GetNumPartyMembers()+1 or 1)
+  for i=1,total do
+    local unit
+    if GetNumRaidMembers and GetNumRaidMembers()>0 then unit="raid"..i
+    elseif i==1 then unit="player"
+    else unit="party"..(i-1) end
+    if UnitExists(unit) and UnitName(unit)==shortName then
+      local _,class=UnitClass(unit)
+      return unit,class,UnitGUID(unit)
+    end
+  end
+end
+local function HasPriorityPeerClaim(targetGUID,short)
+  local claims=peerClaims[targetGUID]
+  if not claims then return false end
+  for senderGUID,seen in pairs(claims[short] or {}) do
+    if GetTime()-seen<25 and ownGUID and senderGUID<ownGUID then return true end
+  end
+  return false
+end
+local function ReceivePeerClaims(message,sender)
+  local senderGUID,payload=message:match("^C|([^|]+)|(.+)$")
+  if not senderGUID or not payload then return end
+  local _,class,actualGUID=FindGroupPaladin(sender)
+  if class~="PALADIN" or actualGUID~=senderGUID or senderGUID==ownGUID then return end
+  peerLastSeen[senderGUID]=GetTime()
+  for item in payload:gmatch("[^;]+") do
+    local targetGUID,short=item:match("^([^,]+),(%w+)$")
+    if targetGUID and (short=="BoK" or short=="BoM" or short=="BoW") then
+      peerClaims[targetGUID]=peerClaims[targetGUID] or {}
+      peerClaims[targetGUID][short]=peerClaims[targetGUID][short] or {}
+      peerClaims[targetGUID][short][senderGUID]=GetTime()
+    end
+  end
+end
+local function BroadcastPeerClaims(entries)
+  local channel=GroupChannel()
+  if not channel or not SendAddonMessage or not ownGUID then return end
+  local now=GetTime()
+  if now-lastClaimBroadcast<10 then return end
+  lastClaimBroadcast=now
+  local claims={}
+  for _,entry in ipairs(entries) do
+    local targetGUID=UnitGUID(entry.unit)
+    local short=entry.recommendation
+    if targetGUID and short and not HasPriorityPeerClaim(targetGUID,short) then
+      claims[#claims+1]=targetGUID..","..short
+    end
+  end
+  if #claims==0 then return end
+  local payload="C|"..ownGUID.."|"
+  for _,claim in ipairs(claims) do
+    local candidate=payload..claim
+    if #candidate>220 then
+      SendAddonMessage(ADDON_PREFIX,payload:sub(1,-2),channel)
+      payload="C|"..ownGUID.."|"..claim..";"
+    else
+      payload=candidate..";"
+    end
+  end
+  if payload~="C|"..ownGUID.."|" then SendAddonMessage(ADDON_PREFIX,payload:sub(1,-2),channel) end
+end
 local function UpdateLabels()
   title:SetText(Text("title")); subtitle:SetText(Text("subtitle"))
   if langButton then langButton:SetText(Text("language")) end
@@ -254,6 +328,8 @@ langButton:SetPoint("TOPRIGHT",-38,-63)
 
 local info=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 info:SetPoint("TOPLEFT",14,-66); info:SetText(Text("hint"))
+local peerInfo=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+peerInfo:SetPoint("TOPRIGHT",-14,-66); peerInfo:SetText(string.format(Text("peerStatus"),0))
 local coverage=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 coverage:SetPoint("TOPLEFT",14,-80); coverage:SetText("")
 local coordination=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
@@ -371,7 +447,7 @@ nextButton=MakeButton(frame,142,24,Text("nextTarget"),function()
   local candidates={}
   for _,entry in ipairs(PBA.lastEntries or {}) do
     local key=UnitGUID(entry.unit) or entry.name
-    local recommendation=RecommendedBuff(entry.class,entry.buffs)
+    local recommendation=entry.recommendation
     local classMatches=(classFilters[classFilterIndex]=="ALL" or entry.class==classFilters[classFilterIndex])
     local issueMatches=(not needsOnly or entry.hasIssue)
     if recommendation and not processedCycle[key] and classMatches and issueMatches then
@@ -434,9 +510,15 @@ function PBA.Update()
   for _,entry in ipairs(entries) do
     entry.range=UnitRange(entry.unit)
     entry.expiring=HasExpiringBuff(entry.buffs)
+    local targetGUID=UnitGUID(entry.unit)
     entry.recommendation=RecommendedBuff(entry.class,entry.buffs)
+    if entry.recommendation and targetGUID and HasPriorityPeerClaim(targetGUID,entry.recommendation) then
+      entry.coordinatedBy=true
+      entry.recommendation=nil
+    end
     entry.hasIssue=(entry.recommendation~=nil or entry.expiring or entry.range==Text("outRange"))
   end
+  BroadcastPeerClaims(entries)
   table.sort(entries,function(a,b)
     if a.priority~=b.priority then return a.priority>b.priority end
     if a.expiring~=b.expiring then return a.expiring end
@@ -534,9 +616,14 @@ function PBA.Update()
   local percent=(count>0) and math.floor(covered*100/count+0.5) or 0
   coverage:SetText(string.format(Text("coverage"),covered,count,percent).."  |  "..string.format(Text("buffCounts"),buffCounts.BoK,buffCounts.BoM,buffCounts.BoW))
   coordination:SetText(string.format(Text("coordination"),paladinCount,missingCounts.BoK,missingCounts.BoM,missingCounts.BoW))
+  local activePeers=0
+  for guid,seen in pairs(peerLastSeen) do
+    if GetTime()-seen<30 then activePeers=activePeers+1 else peerLastSeen[guid]=nil end
+  end
+  peerInfo:SetText(string.format(Text("peerStatus"),activePeers))
   local eligible=0
   for _,entry in ipairs(entries) do
-    if RecommendedBuff(entry.class,entry.buffs) then eligible=eligible+1 end
+    if entry.recommendation then eligible=eligible+1 end
   end
   cycleInfo:SetText(string.format(Text("cycleProgress"),cycleProcessed,eligible))
   UpdateLabels()
@@ -546,8 +633,15 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("UNIT_AURA")
 frame:RegisterEvent("CHAT_MSG_WHISPER")
-frame:SetScript("OnEvent",function(_,event,arg1,arg2)
-  if event=="CHAT_MSG_WHISPER" then
+frame:RegisterEvent("CHAT_MSG_ADDON")
+if RegisterAddonMessagePrefix then RegisterAddonMessagePrefix(ADDON_PREFIX) end
+frame:SetScript("OnEvent",function(_,event,arg1,arg2,arg3,arg4)
+  if event=="CHAT_MSG_ADDON" then
+    if arg1==ADDON_PREFIX and arg2 then
+      ReceivePeerClaims(arg2,arg4)
+      if frame:IsShown() then PBA.Update() end
+    end
+  elseif event=="CHAT_MSG_WHISPER" then
     local message, sender = arg1, arg2
     local command=string.upper((message or ""):match("^%s*(%S+)%s*$") or "")
     local aliases={BOK="BoK",KINGS="BoK",BOM="BoM",MIGHT="BoM",BOW="BoW",WISDOM="BoW"}
