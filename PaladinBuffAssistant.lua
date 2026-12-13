@@ -85,7 +85,8 @@ local function BlessingStatus(unit)
         found[blessing.short] = {
           text=remaining and FormatTime(remaining) or "∞",
           seconds=remaining, expiration=expiration, greater=blessing.greater,
-          caster=caster, casterName=casterName, isOwn=isOwn,
+          caster=caster, casterGUID=(caster and UnitExists(caster)) and UnitGUID(caster) or nil,
+          casterName=casterName, isOwn=isOwn,
           fromOtherPaladin=(not isOwn and casterClass=="PALADIN") or false,
         }
       end
@@ -288,13 +289,26 @@ end
 local function ActivePaladins()
   ownGUID=ownGUID or UnitGUID("player")
   local roster={}
+  local present={}
+  local total=(GetNumRaidMembers and GetNumRaidMembers()>0) and GetNumRaidMembers() or ((GetNumPartyMembers and GetNumPartyMembers()>0) and GetNumPartyMembers()+1 or 1)
+  for i=1,total do
+    local unit
+    if GetNumRaidMembers and GetNumRaidMembers()>0 then unit="raid"..i
+    elseif i==1 then unit="player"
+    else unit="party"..(i-1) end
+    if UnitExists(unit) then
+      local _,class=UnitClass(unit)
+      local guid=UnitGUID(unit)
+      if class=="PALADIN" and guid then present[guid]=true end
+    end
+  end
   local _,ownClass=UnitClass("player")
   if ownGUID and ownClass=="PALADIN" then
     roster[#roster+1]={guid=ownGUID,role=GetPaladinRole(),isPlayer=true}
   end
   local now=GetTime()
   for guid,seen in pairs(peerLastSeen) do
-    if now-seen<30 then
+    if present[guid] and now-seen<30 then
       roster[#roster+1]={guid=guid,role=peerRoles[guid] or "BALANCED"}
     else
       peerLastSeen[guid]=nil
@@ -322,25 +336,34 @@ local function AssignmentOrder(class,role)
   return result
 end
 local function AssignedBlessing(class,buffs,paladins)
-  if buffs.ownBlessing then
-    local own=buffs[buffs.ownBlessingShort]
-    if own and own.seconds and own.seconds>0 and own.seconds<=120 then return buffs.ownBlessingShort end
+  -- Aura source GUIDs are read from this target's current UnitBuff snapshot only.
+  -- No long-lived aura/GUID registry is created.
+  local occupied={}
+  for _,key in ipairs({"BoK","BoM","BoW"}) do
+    local aura=buffs[key]
+    if aura and aura.casterGUID then
+      for _,paladin in ipairs(paladins) do
+        if paladin.guid==aura.casterGUID then occupied[paladin.guid]=key; break end
+      end
+    end
+  end
+  -- A paladin who already supplied a blessing to this target has spent their slot.
+  -- If the local player's own blessing is nearly expired, only that same blessing
+  -- may be recommended for refresh.
+  local own=buffs.ownBlessing and buffs[buffs.ownBlessingShort]
+  if own then
+    if own.seconds and own.seconds>0 and own.seconds<=120 then return buffs.ownBlessingShort end
     return nil
   end
-  local missing={}
-  for _,key in ipairs({"BoK","BoM","BoW"}) do
-    if not buffs[key] then missing[#missing+1]=key end
-  end
-  if #missing==0 then return nil end
   for _,paladin in ipairs(paladins) do
-    local selected
-    for _,key in ipairs(AssignmentOrder(class,paladin.role)) do
-      if not buffs[key] and not paladins.assigned[key] then selected=key; break end
-    end
-    if selected then
-      paladins.assigned=paladins.assigned or {}
-      paladins.assigned[selected]=true
-      if paladin.isPlayer then return selected end
+    if not occupied[paladin.guid] then
+      for _,key in ipairs(AssignmentOrder(class,paladin.role)) do
+        if not buffs[key] then
+          occupied[paladin.guid]=key
+          if paladin.isPlayer then return key end
+          break
+        end
+      end
     end
   end
   return nil
@@ -539,8 +562,13 @@ function PBA.Update()
   -- Build a snapshot first, then sort players who need their class-priority
   -- blessings to the top. This only changes display order, never unit IDs.
   local entries={}
+  local liveUnits={}
+  local liveTargets={}
   for _,unit in ipairs(units) do
     if UnitExists(unit) then
+      liveUnits[unit]=true
+      local guid=UnitGUID(unit)
+      liveTargets[guid or UnitName(unit) or unit]=true
       local name=UnitName(unit) or "?"
       local _,class=UnitClass(unit)
       local buffTimes=BlessingStatus(unit)
@@ -549,6 +577,15 @@ function PBA.Update()
         priority=BuffPriority(class,buffTimes),
       }
     end
+  end
+  -- Prune transient UI caches against the current group. These tables must not
+  -- retain departed players' GUIDs or unit-token warning keys.
+  for key in pairs(processedCycle) do
+    if not liveTargets[key] then processedCycle[key]=nil end
+  end
+  for key in pairs(warningState) do
+    local unit=key:match("^([^:]+):")
+    if not unit or not liveUnits[unit] then warningState[key]=nil end
   end
   local activePaladins=ActivePaladins()
   for _,entry in ipairs(entries) do
