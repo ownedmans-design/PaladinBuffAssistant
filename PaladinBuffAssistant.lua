@@ -9,7 +9,7 @@ local L = {
   en = {
     title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker",
     player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
-    close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ",
+    close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
         available="Available", none="No blessing detected",
     hint="Use /pba to show or hide",
@@ -18,7 +18,7 @@ local L = {
   ru = {
     title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда",
     player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
-    close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ",
+    close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
     hint="Команда /pba — показать или скрыть окно",
@@ -36,9 +36,9 @@ local BLESSINGS = {
 }
 local blessingNames = {}
 for _, b in ipairs(BLESSINGS) do
-  for _, id in ipairs(b.ids) do
+  for index, id in ipairs(b.ids) do
     local name = GetSpellInfo(id)
-    if name then blessingNames[name] = b.short end
+    if name then blessingNames[name] = { short=b.short, greater=(index > 1) } end
   end
 end
 
@@ -54,10 +54,10 @@ local function BlessingStatus(unit)
   for i=1,40 do
     local name, _, _, _, _, duration, expiration = UnitBuff(unit,i)
     if not name then break end
-    local short = blessingNames[name]
-    if short then
+    local blessing = blessingNames[name]
+    if blessing then
       local remaining = (expiration and expiration > 0) and math.max(0, expiration - GetTime()) or nil
-      found[short] = { text=remaining and FormatTime(remaining) or "∞", seconds=remaining }
+      found[blessing.short] = { text=remaining and FormatTime(remaining) or "∞", seconds=remaining, greater=blessing.greater }
     end
   end
   return found, next(found) ~= nil
@@ -139,11 +139,13 @@ subtitle:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-4); subtitle:SetText(Text("sub
 local close=CreateFrame("Button",nil,frame,"UIPanelCloseButton")
 close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() frame:Hide() end)
 
-local langButton, announceButton
+local langButton, announceButton, requestButton
+local pendingRequests = {}
 local function UpdateLabels()
   title:SetText(Text("title")); subtitle:SetText(Text("subtitle"))
   if langButton then langButton:SetText(Text("language")) end
   if announceButton then announceButton:SetText(Text("announce")) end
+  if requestButton then requestButton:SetText(#pendingRequests > 0 and (Text("requests")..": "..#pendingRequests) or Text("requestNone")) end
 end
 langButton=MakeButton(frame,48,22,Text("language"),function()
   DB.language=(DB.language=="en") and "ru" or "en"
@@ -175,7 +177,7 @@ for i=1,16 do
     local _, _, iconTexture = GetSpellInfo(spell)
     icon:SetTexture(iconTexture or "Interface/Icons/INV_Misc_QuestionMark")
     local timer = holder:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-    timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(28); timer:SetJustifyH("LEFT")
+    timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(30); timer:SetJustifyH("LEFT")
     holder:SetScript("OnClick",function()
       if row.unit and UnitExists(row.unit) then
         TargetUnit(row.unit)
@@ -203,6 +205,32 @@ announceButton=MakeButton(frame,170,26,Text("announce"),function()
   SendChatMessage(Text("announceText"),channel)
 end)
 announceButton:SetPoint("BOTTOMLEFT",14,12)
+requestButton=MakeButton(frame,174,26,Text("requestNone"),function()
+  if #pendingRequests == 0 then return end
+  local request=table.remove(pendingRequests,1)
+  local wanted=string.lower(request.sender:match("^[^-]+") or request.sender)
+  local foundUnit
+  local total=(GetNumRaidMembers and GetNumRaidMembers()>0) and GetNumRaidMembers() or ((GetNumPartyMembers and GetNumPartyMembers()>0) and GetNumPartyMembers()+1 or 1)
+  for i=1,total do
+    local unit
+    if GetNumRaidMembers and GetNumRaidMembers()>0 then unit="raid"..i
+    elseif i==1 and GetNumPartyMembers and GetNumPartyMembers()>0 then unit="player"
+    elseif i==1 then unit="player"
+    else unit="party"..(i-1) end
+    if UnitExists(unit) then
+      local unitName=string.lower(UnitName(unit) or "")
+      if unitName==wanted then foundUnit=unit; break end
+    end
+  end
+  if foundUnit then
+    TargetUnit(foundUnit)
+    DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..Text("requestSelected")..request.short.." — "..request.sender)
+  else
+    DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..request.sender.." is not in your current group.")
+  end
+  UpdateLabels()
+end)
+requestButton:SetPoint("BOTTOMRIGHT",-14,12)
 local footer=frame:CreateFontString(nil,"OVERLAY","GameFontDisableSmall")
 footer:SetPoint("BOTTOMRIGHT",-14,19); footer:SetText(Text("selectHint"))
 
@@ -250,7 +278,7 @@ function PBA.Update()
       for _,cell in ipairs(row.buffs) do
         local buff=entry.buffs[cell.short]
         if buff then
-          cell.timer:SetText(buff.text)
+          cell.timer:SetText(buff.text..(buff.greater and Text("greaterMark") or ""))
           if buff.seconds and buff.seconds<=120 then
             cell.timer:SetTextColor(0.98,0.34,0.30)
           elseif buff.seconds and buff.seconds<=600 then
@@ -295,8 +323,19 @@ end
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("UNIT_AURA")
-frame:SetScript("OnEvent",function(_,event,unit)
-  if event~="UNIT_AURA" or (unit and (unit=="player" or unit:match("^party") or unit:match("^raid"))) then
+frame:RegisterEvent("CHAT_MSG_WHISPER")
+frame:SetScript("OnEvent",function(_,event,unit,message,sender)
+  if event=="CHAT_MSG_WHISPER" then
+    local command=string.upper((message or ""):match("^%s*(%S+)%s*$") or "")
+    local aliases={BOK="BoK",KINGS="BoK",BOM="BoM",MIGHT="BoM",BOW="BoW",WISDOM="BoW"}
+    local short=aliases[command]
+    if short and sender and sender~="" then
+      pendingRequests[#pendingRequests+1]={sender=sender,short=short}
+      if #pendingRequests>20 then table.remove(pendingRequests,1) end
+      UpdateLabels()
+      DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..sender.." requested "..short..". Click the request button to select them.")
+    end
+  elseif event~="UNIT_AURA" or (unit and (unit=="player" or unit:match("^party") or unit:match("^raid"))) then
     PBA.Update()
   end
 end)
