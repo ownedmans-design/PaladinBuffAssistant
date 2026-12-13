@@ -59,11 +59,7 @@ local function BlessingStatus(unit)
       found[short] = (expiration and expiration > 0) and FormatTime(expiration - GetTime()) or "∞"
     end
   end
-  local parts = {}
-  for _, short in ipairs({"BoK","BoM","BoW"}) do
-    parts[#parts+1] = short .. " " .. (found[short] or "—")
-  end
-  return table.concat(parts, "  "), next(found) ~= nil
+  return found, next(found) ~= nil
 end
 local function UnitRange(unit)
   local spellName = GetSpellInfo(19740)
@@ -157,9 +153,22 @@ for i=1,16 do
   Skin(row,(i%2==0) and C.panel or C.bg)
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
-  local status=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-  status:SetPoint("RIGHT",-8,0); status:SetWidth(245); status:SetJustifyH("RIGHT")
-  rows[i]={frame=row,name=name,status=status,unit=nil}
+  local buffs = {}
+  for j, spell in ipairs({20217,19740,19742}) do
+    local holder = CreateFrame("Frame",nil,row)
+    holder:SetSize(48,18)
+    holder:SetPoint("LEFT",name,"RIGHT",4+(j-1)*50,0)
+    local icon = holder:CreateTexture(nil,"ARTWORK")
+    icon:SetSize(16,16); icon:SetPoint("LEFT",0,0)
+    local iconTexture = select(3,GetSpellInfo(spell))
+    if iconTexture then icon:SetTexture(iconTexture) end
+    local timer = holder:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+    timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(28); timer:SetJustifyH("LEFT")
+    buffs[j]={icon=icon,timer=timer,short=({"BoK","BoM","BoW"})[j]}
+  end
+  local range=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+  range:SetPoint("RIGHT",-5,0); range:SetWidth(68); range:SetJustifyH("RIGHT")
+  rows[i]={frame=row,name=name,buffs=buffs,range=range,unit=nil}
 end
 announceButton=MakeButton(frame,170,26,Text("announce"),function()
   local channel
@@ -191,11 +200,24 @@ function PBA.Update()
         local name=UnitName(unit) or "?"
         local _,class=UnitClass(unit)
         local classColor=(class and RAID_CLASS_COLORS[class] and RAID_CLASS_COLORS[class].colorStr) or "ffffff"
-        local buffText, hasBuff = BlessingStatus(unit)
+        local buffTimes, hasBuff = BlessingStatus(unit)
         local rangeText = UnitRange(unit)
         rows[count].name:SetText("|cff"..classColor..name.."|r")
-        local rangeColor = (rangeText == Text("inRange")) and "55d99a" or ((rangeText == Text("outRange")) and "ff665e" or "d6b45e")
-        rows[count].status:SetText("|cff"..(hasBuff and "55d99a" or "ff665e")..buffText.."|r  |cff"..rangeColor..rangeText.."|r")
+        for _, cell in ipairs(rows[count].buffs) do
+          local remaining = buffTimes[cell.short]
+          if remaining then
+            cell.timer:SetText(remaining)
+            cell.timer:SetTextColor(0.35,0.88,0.62)
+            cell.icon:SetAlpha(1)
+          else
+            cell.timer:SetText("--")
+            cell.timer:SetTextColor(0.52,0.56,0.58)
+            cell.icon:SetAlpha(0.28)
+          end
+        end
+        local rangeColor = (rangeText == Text("inRange")) and {0.33,0.85,0.60} or ((rangeText == Text("outRange")) and {0.95,0.40,0.36} or {0.82,0.69,0.36})
+        rows[count].range:SetText(rangeText)
+        rows[count].range:SetTextColor(unpack(rangeColor))
         rows[count].unit = unit
         rows[count].frame:SetScript("OnClick",function(self)
           if self.unit and UnitExists(self.unit) then TargetUnit(self.unit) end
@@ -204,7 +226,11 @@ function PBA.Update()
       end
     end
   end
-  for i=count+1,#rows do rows[i].name:SetText(""); rows[i].status:SetText(""); rows[i].unit=nil; rows[i].frame:Hide() end
+  for i=count+1,#rows do
+    rows[i].name:SetText(""); rows[i].range:SetText(""); rows[i].unit=nil
+    for _, cell in ipairs(rows[i].buffs) do cell.timer:SetText(""); cell.icon:SetAlpha(0.28) end
+    rows[i].frame:Hide()
+  end
   info:SetText(string.format(Text("group"),count).."  |  "..Text("selectHint"))
 end
 
