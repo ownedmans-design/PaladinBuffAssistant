@@ -122,8 +122,6 @@ local function BuffPriority(class, buffs)
   return missing
 end
 local function RecommendedBuff(class,buffs)
-  -- A player can hold one blessing from each paladin. If our own blessing is
-  -- already active, another one from us would replace it; only suggest refreshing it.
   if buffs.ownBlessing then
     local own=buffs[buffs.ownBlessingShort]
     if own and own.seconds and own.seconds>0 and own.seconds<=120 then return buffs.ownBlessingShort end
@@ -132,8 +130,6 @@ local function RecommendedBuff(class,buffs)
   local first,second=string.match(Suggested(class),"(%w+)%s*/%s*(%w+)")
   if first and not buffs[first] then return first end
   if second and not buffs[second] then return second end
-  -- If other paladins already supplied both preferred blessings, a third paladin
-  -- can still contribute the remaining blessing using their own separate slot.
   for _,key in ipairs({"BoK","BoM","BoW"}) do
     if not buffs[key] then return key end
   end
@@ -231,8 +227,8 @@ local function CheckExpiryWarnings(unit,buffs)
 end
 local pendingRequests = {}
 local ADDON_PREFIX="PBA1"
-local peerClaims={}
 local peerLastSeen={}
+local peerRoles={}
 local lastClaimBroadcast=0
 local ownGUID=UnitGUID("player")
 local function GroupChannel()
@@ -254,29 +250,29 @@ local function FindGroupPaladin(sender)
     end
   end
 end
-local function HasPriorityPeerClaim(targetGUID,short)
-  local claims=peerClaims[targetGUID]
-  if not claims then return false end
-  for senderGUID,seen in pairs(claims[short] or {}) do
-    if GetTime()-seen<25 and ownGUID and senderGUID<ownGUID then return true end
+local function GetPaladinRole()
+  if not GetTalentTabInfo then return "BALANCED" end
+  local activeGroup=GetActiveTalentGroup and GetActiveTalentGroup() or 1
+  local bestRole,bestPoints="BALANCED",-1
+  local roleByTab={[1]="HOLY",[2]="PROTECTION",[3]="RETRIBUTION"}
+  for tab=1,3 do
+    local _,_,points=GetTalentTabInfo(tab,false,false,activeGroup)
+    points=tonumber(points) or 0
+    if points>bestPoints then bestPoints=points; bestRole=roleByTab[tab] end
   end
-  return false
+  if bestPoints<=0 then return "BALANCED" end
+  return bestRole
 end
 local function ReceivePeerClaims(message,sender)
-  local kind,senderGUID,payload=message:match("^([HC])|([^|]+)|?(.*)$")
-  if not kind or not senderGUID then return end
+  local kind,senderGUID,role=message:match("^([H])|([^|]+)|?(.*)$")
+  if kind~="H" or not senderGUID then return end
   local _,class,actualGUID=FindGroupPaladin(sender)
   if class~="PALADIN" or actualGUID~=senderGUID or senderGUID==ownGUID then return end
   peerLastSeen[senderGUID]=GetTime()
-  if kind=="H" then return end
-  if not payload or payload=="" then return end
-  for item in payload:gmatch("[^;]+") do
-    local targetGUID,short=item:match("^([^,]+),(%w+)$")
-    if targetGUID and (short=="BoK" or short=="BoM" or short=="BoW") then
-      peerClaims[targetGUID]=peerClaims[targetGUID] or {}
-      peerClaims[targetGUID][short]=peerClaims[targetGUID][short] or {}
-      peerClaims[targetGUID][short][senderGUID]=GetTime()
-    end
+  if role=="HOLY" or role=="PROTECTION" or role=="RETRIBUTION" then
+    peerRoles[senderGUID]=role
+  else
+    peerRoles[senderGUID]="BALANCED"
   end
 end
 local function BroadcastPeerClaims(entries)
@@ -287,27 +283,67 @@ local function BroadcastPeerClaims(entries)
   local now=GetTime()
   if now-lastClaimBroadcast<10 then return end
   lastClaimBroadcast=now
-  SendAddonMessage(ADDON_PREFIX,"H|"..ownGUID,channel)
-  local claims={}
-  for _,entry in ipairs(entries) do
-    local targetGUID=UnitGUID(entry.unit)
-    local short=entry.recommendation
-    if targetGUID and short and not HasPriorityPeerClaim(targetGUID,short) then
-      claims[#claims+1]=targetGUID..","..short
-    end
+  SendAddonMessage(ADDON_PREFIX,"H|"..ownGUID.."|"..GetPaladinRole(),channel)
+end
+local function ActivePaladins()
+  ownGUID=ownGUID or UnitGUID("player")
+  local roster={}
+  local _,ownClass=UnitClass("player")
+  if ownGUID and ownClass=="PALADIN" then
+    roster[#roster+1]={guid=ownGUID,role=GetPaladinRole(),isPlayer=true}
   end
-  if #claims==0 then return end
-  local payload="C|"..ownGUID.."|"
-  for _,claim in ipairs(claims) do
-    local candidate=payload..claim
-    if #candidate>220 then
-      SendAddonMessage(ADDON_PREFIX,payload:sub(1,-2),channel)
-      payload="C|"..ownGUID.."|"..claim..";"
+  local now=GetTime()
+  for guid,seen in pairs(peerLastSeen) do
+    if now-seen<30 then
+      roster[#roster+1]={guid=guid,role=peerRoles[guid] or "BALANCED"}
     else
-      payload=candidate..";"
+      peerLastSeen[guid]=nil
+      peerRoles[guid]=nil
     end
   end
-  if payload~="C|"..ownGUID.."|" then SendAddonMessage(ADDON_PREFIX,payload:sub(1,-2),channel) end
+  table.sort(roster,function(a,b) return a.guid<b.guid end)
+  return roster
+end
+local function RolePreference(role)
+  if role=="HOLY" then return {"BoW","BoK","BoM"} end
+  if role=="PROTECTION" then return {"BoK","BoM","BoW"} end
+  if role=="RETRIBUTION" then return {"BoM","BoK","BoW"} end
+  return {}
+end
+local function AssignmentOrder(class,role)
+  local result,seen={},{}
+  local function add(key)
+    if key and not seen[key] then result[#result+1]=key; seen[key]=true end
+  end
+  for _,key in ipairs(RolePreference(role)) do add(key) end
+  local first,second=string.match(Suggested(class),"(%w+)%s*/%s*(%w+)")
+  add(first); add(second)
+  add("BoK"); add("BoM"); add("BoW")
+  return result
+end
+local function AssignedBlessing(class,buffs,paladins)
+  if buffs.ownBlessing then
+    local own=buffs[buffs.ownBlessingShort]
+    if own and own.seconds and own.seconds>0 and own.seconds<=120 then return buffs.ownBlessingShort end
+    return nil
+  end
+  local missing={}
+  for _,key in ipairs({"BoK","BoM","BoW"}) do
+    if not buffs[key] then missing[#missing+1]=key end
+  end
+  if #missing==0 then return nil end
+  for _,paladin in ipairs(paladins) do
+    local selected
+    for _,key in ipairs(AssignmentOrder(class,paladin.role)) do
+      if not buffs[key] and not paladins.assigned[key] then selected=key; break end
+    end
+    if selected then
+      paladins.assigned=paladins.assigned or {}
+      paladins.assigned[selected]=true
+      if paladin.isPlayer then return selected end
+    end
+  end
+  return nil
 end
 local function UpdateLabels()
   title:SetText(Text("title")); subtitle:SetText(Text("subtitle"))
@@ -512,15 +548,13 @@ function PBA.Update()
       }
     end
   end
+  local activePaladins=ActivePaladins()
   for _,entry in ipairs(entries) do
     entry.range=UnitRange(entry.unit)
     entry.expiring=HasExpiringBuff(entry.buffs)
-    local targetGUID=UnitGUID(entry.unit)
-    entry.recommendation=RecommendedBuff(entry.class,entry.buffs)
-    if entry.recommendation and targetGUID and HasPriorityPeerClaim(targetGUID,entry.recommendation) then
-      entry.coordinatedBy=true
-      entry.recommendation=nil
-    end
+    activePaladins.assigned={}
+    entry.recommendation=AssignedBlessing(entry.class,entry.buffs,activePaladins)
+    entry.assignmentCount=#activePaladins
     entry.hasIssue=(entry.recommendation~=nil or entry.expiring or entry.range==Text("outRange"))
   end
   BroadcastPeerClaims(entries)
@@ -623,7 +657,7 @@ function PBA.Update()
   coordination:SetText(string.format(Text("coordination"),paladinCount,missingCounts.BoK,missingCounts.BoM,missingCounts.BoW))
   local activePeers=0
   for guid,seen in pairs(peerLastSeen) do
-    if GetTime()-seen<30 then activePeers=activePeers+1 else peerLastSeen[guid]=nil end
+    if GetTime()-seen<30 then activePeers=activePeers+1 else peerLastSeen[guid]=nil; peerRoles[guid]=nil end
   end
   peerInfo:SetText(string.format(Text("peerStatus"),activePeers))
   local eligible=0
