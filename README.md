@@ -10,6 +10,7 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 - Range status for each group member.
 - Players missing their class-priority blessings are sorted toward the top of the list.
 - Raid coverage summary: fully covered players, coverage percentage, and player counts for BoK/BoM/BoW.
+- Per-blessing raid dashboard: shows how many group members currently have BoK, BoM and BoW, plus the total number of tracked blessings expiring within 5 minutes. Expiring counts are calculated from the live aura snapshot each update and are not stored in a persistent cache.
 - Class filter and an `Issues only` filter for players missing recommended blessings, with expiring buffs or reported out of range.
 - Smart issue ordering: missing recommended blessings, expiring tracked buffs and out-of-range players are highlighted in the list; expiring buffs are prioritized.
 - `Next target` selects the best remaining player and prints the recommended blessing to cast manually. Selected players are visibly marked as processed for the current cycle; `Reset` starts the cycle again. The next-target action respects the active class and issue filters.
