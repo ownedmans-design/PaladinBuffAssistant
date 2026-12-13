@@ -8,7 +8,7 @@ if DB.language ~= "ru" and DB.language ~= "en" then DB.language = "en" end
 local L = {
   en = {
     title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker", coordination="Paladins: %d | Missing: BoK %d  BoM %d  BoW %d", sourceOwnMark="Y", sourcePaladinMark="P", sourceUnknownMark="?", peerStatus="PBA peers: %d", assignedToYou="Assigned to you: %s", assignMark=">",
-    player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
+    player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Select a player row first, then click this icon to cast",
     close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
         available="Available", none="No blessing detected",
@@ -25,7 +25,7 @@ local L = {
   },
   ru = {
     title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда", coordination="Паладинов: %d | Нет бафа: BoK %d  BoM %d  BoW %d", sourceOwnMark="Я", sourcePaladinMark="П", sourceUnknownMark="?", peerStatus="Паладинов с PBA: %d", assignedToYou="Назначено вам: %s", assignMark=">",
-    player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
+    player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Сначала выберите игрока строкой, затем нажмите иконку для каста",
     close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
@@ -681,8 +681,14 @@ for i=1,40 do
   for j, spell in ipairs({20217,19740,19742}) do
     local short = ({"BoK","BoM","BoW"})[j]
     local spellName = SpellName(spell)
-    local holder = CreateFrame("Button",nil,row)
+    -- Secure action button: a real click casts this blessing on the current target.
+    -- Select a player row first; secure attributes cannot be changed during combat.
+    local holder = CreateFrame("Button",nil,row,"SecureActionButtonTemplate")
     holder:SetSize(48,18)
+    holder:RegisterForClicks("AnyUp")
+    holder:SetAttribute("type","spell")
+    holder:SetAttribute("spell",spell)
+    holder:SetAttribute("unit","target")
     holder:SetPoint("LEFT",name,"RIGHT",4+(j-1)*50,0)
     local icon = holder:CreateTexture(nil,"ARTWORK")
     icon:SetSize(16,16); icon:SetPoint("LEFT",0,0)
@@ -695,12 +701,6 @@ for i=1,40 do
     SetFontStyle(source,8,"OUTLINE",C.accent)
     source:SetPoint("TOPRIGHT",icon,"TOPRIGHT",2,3)
     source:SetWidth(9); source:SetJustifyH("RIGHT")
-    holder:SetScript("OnClick",function()
-      if row.unit and UnitExists(row.unit) then
-        TargetUnit(row.unit)
-        DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..Text("clickHint")..(spellName or short))
-      end
-    end)
     holder:SetScript("OnEnter",function(self)
       GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
       GameTooltip:SetText(short.." - "..(spellName or "Blessing"))
