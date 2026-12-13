@@ -87,43 +87,52 @@ local function FormatTime(seconds)
 end
 local function BlessingStatus(unit)
   local found = {}
-  for i=1,40 do
-    local aura
-    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-      aura = C_UnitAuras.GetAuraDataByIndex(unit,i,"HELPFUL")
-    elseif C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
-      aura = C_UnitAuras.GetBuffDataByIndex(unit,i)
-    elseif UnitBuff then
-      local name,_,_,_,_,_,expiration,caster,_,_,spellID = UnitBuff(unit,i)
-      if name then aura={name=name,expirationTime=expiration,sourceUnit=caster,spellId=spellID} end
+  -- Forever blocks aura enumeration while aura data is secret.
+  if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+    local ok, restricted = pcall(C_Secrets.ShouldAurasBeSecret)
+    if ok and restricted then
+      found.unavailable=true
+      return found, false
     end
-    if not aura then break end
-    local name=aura.name
-    local blessing = name and blessingNames[name]
-    if blessing then
-      local expiration=aura.expirationTime
-      local remaining = (expiration and expiration > 0) and math.max(0, expiration - GetTime()) or nil
-      local caster=aura.sourceUnit
-      local isOwn = caster and ((UnitIsUnit and UnitIsUnit(caster,"player")) or caster=="player") or false
-      local casterName = caster and UnitName and UnitName(caster) or nil
-      local casterClass
-      if caster and UnitExists and UnitExists(caster) and UnitClass then
-        local _,classToken=UnitClass(caster)
-        casterClass=classToken
-      end
-      local current=found[blessing.short]
-      if not current or isOwn then
-        found[blessing.short] = {
-          text=remaining and FormatTime(remaining) or "∞",
-          seconds=remaining, expiration=expiration, greater=blessing.greater,
-          caster=caster, casterGUID=(caster and UnitExists and UnitExists(caster) and UnitGUID) and UnitGUID(caster) or nil,
-          casterName=casterName, isOwn=isOwn,
-          fromOtherPaladin=(not isOwn and casterClass=="PALADIN") or false,
-        }
-      end
-      if isOwn then
-        found.ownBlessing=true
-        found.ownBlessingShort=blessing.short
+  end
+
+  -- Spell-ID lookups are the supported addon-safe path in restricted states.
+  local getAura = C_UnitAuras and C_UnitAuras.GetUnitAuraBySpellID
+  if not getAura then
+    found.unavailable=true
+    return found, false
+  end
+
+  for _, b in ipairs(BLESSINGS) do
+    for index, spellID in ipairs(b.ids) do
+      local ok, aura = pcall(getAura, unit, spellID)
+      if ok and aura then
+        local expiration=aura.expirationTime
+        local remaining=(expiration and expiration>0) and math.max(0,expiration-GetTime()) or nil
+        local caster=aura.sourceUnit
+        local isOwn=caster and ((UnitIsUnit and UnitIsUnit(caster,"player")) or caster=="player") or false
+        local casterName=caster and UnitName and UnitName(caster) or nil
+        local casterClass
+        if caster and UnitExists and UnitExists(caster) and UnitClass then
+          local _,classToken=UnitClass(caster)
+          casterClass=classToken
+        end
+        local current=found[b.short]
+        if not current or isOwn then
+          found[b.short]={
+            text=remaining and FormatTime(remaining) or "∞",
+            seconds=remaining, expiration=expiration, greater=(index>1),
+            caster=caster, casterGUID=(caster and UnitExists and UnitExists(caster) and UnitGUID) and UnitGUID(caster) or nil,
+            casterName=casterName, isOwn=isOwn,
+            fromOtherPaladin=(not isOwn and casterClass=="PALADIN") or false,
+          }
+        end
+        if isOwn then
+          found.ownBlessing=true
+          found.ownBlessingShort=b.short
+        end
+      elseif not ok then
+        found.unavailable=true
       end
     end
   end
@@ -147,6 +156,7 @@ local function Suggested(class)
   return "BoK / BoW"
 end
 local function BuffPriority(class, buffs)
+  if buffs.unavailable then return 0 end
   local first, second = string.match(Suggested(class), "(%w+)%s*/%s*(%w+)")
   local missing = 0
   if first and not buffs[first] then missing = missing + 2 end
@@ -154,6 +164,7 @@ local function BuffPriority(class, buffs)
   return missing
 end
 local function RecommendedBuff(class,buffs)
+  if buffs.unavailable then return nil end
   if buffs.ownBlessing then
     local own=buffs[buffs.ownBlessingShort]
     if own and own.seconds and own.seconds>0 and own.seconds<=300 then return buffs.ownBlessingShort end
@@ -168,6 +179,7 @@ local function RecommendedBuff(class,buffs)
   return nil
 end
 local function HasExpiringBuff(buffs)
+  if buffs.unavailable then return false end
   for _,key in ipairs({"BoK","BoM","BoW"}) do
     local buff=buffs[key]
     if buff and buff.seconds and buff.seconds>0 and buff.seconds<=300 then return true end
@@ -398,7 +410,8 @@ local function AssignmentOrder(class,role)
   return result
 end
 local function AssignedBlessing(class,buffs,paladins)
-  -- Aura source GUIDs are read from this target's current UnitBuff snapshot only.
+  if buffs.unavailable then return nil end
+  -- Aura source GUIDs are read from this target's current aura snapshot only.
   -- No long-lived aura/GUID registry is created.
   local occupied={}
   for _,key in ipairs({"BoK","BoM","BoW"}) do
@@ -776,6 +789,7 @@ function PBA.Update()
   local count=#entries
   local needsBuff=0
   local covered=0
+  local knownAuraCount=0
   local buffCounts={BoK=0,BoM=0,BoW=0}
   local missingCounts={BoK=0,BoM=0,BoW=0}
   local expiringCounts={BoK=0,BoM=0,BoW=0}
@@ -783,13 +797,16 @@ function PBA.Update()
   local filtered={}
   for _,entry in ipairs(entries) do
     if entry.class=="PALADIN" then paladinCount=paladinCount+1 end
-    if entry.priority>0 then needsBuff=needsBuff+1 else covered=covered+1 end
+    if not entry.buffs.unavailable then
+      knownAuraCount=knownAuraCount+1
+      if entry.priority>0 then needsBuff=needsBuff+1 else covered=covered+1 end
+    end
     for short in pairs(buffCounts) do
       local aura=entry.buffs[short]
       if aura then
         buffCounts[short]=buffCounts[short]+1
         if aura.seconds and aura.seconds>0 and aura.seconds<=300 then expiringCounts[short]=expiringCounts[short]+1 end
-      else
+      elseif not entry.buffs.unavailable then
         missingCounts[short]=missingCounts[short]+1
       end
     end
@@ -815,7 +832,12 @@ function PBA.Update()
       row.name:SetText(processedMark..taskMark.."|cff"..classColor..entry.name.."|r")
       for _,cell in ipairs(row.buffs) do
         local buff=entry.buffs[cell.short]
-        if buff then
+        if entry.buffs.unavailable then
+          cell.timer:SetText("?")
+          cell.timer:SetTextColor(0.65,0.65,0.65)
+          cell.source:SetText("")
+          cell.icon:SetAlpha(0.28)
+        elseif buff then
           cell.timer:SetText(buff.text..(buff.greater and Text("greaterMark") or ""))
           if buff.isOwn then
             cell.source:SetText(Text("sourceOwnMark")); cell.source:SetTextColor(0.35,0.88,0.62)
@@ -881,8 +903,8 @@ function PBA.Update()
     rows[i].frame:Hide()
   end
   info:SetText(string.format(Text("group"),count).."  |  "..string.format(Text("needsBuff"),needsBuff))
-  local percent=(count>0) and math.floor(covered*100/count+0.5) or 0
-  coverage:SetText(string.format(Text("coverage"),covered,count,percent).."  |  "..string.format(Text("buffCounts"),buffCounts.BoK,buffCounts.BoM,buffCounts.BoW))
+  local percent=(knownAuraCount>0) and math.floor(covered*100/knownAuraCount+0.5) or 0
+  coverage:SetText(string.format(Text("coverage"),covered,knownAuraCount,percent).."  |  "..string.format(Text("buffCounts"),buffCounts.BoK,buffCounts.BoM,buffCounts.BoW))
   coordination:SetText(string.format(Text("coordination"),paladinCount,missingCounts.BoK,missingCounts.BoM,missingCounts.BoW))
   dashboard:SetText(string.format(Text("dashboard"),buffCounts.BoK,count,buffCounts.BoM,count,buffCounts.BoW,count,expiringCounts.BoK+expiringCounts.BoM+expiringCounts.BoW))
   local activePeers=0
