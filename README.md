@@ -6,7 +6,9 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 - Dark, compact panel with teal accents, draggable title bar and class-colored names.
 - Party and raid blessing icons with remaining-duration timers for each player (BoK, BoM and BoW), refreshed every second.
 - Range status for each group member.
+- Players missing their class-priority blessings are sorted toward the top of the list.
 - Click a player row to select that group member as your target before casting a blessing.
+- Click a blessing icon (BoK, BoM or BoW) to select that player as your target and show the corresponding spell name; cast the spell manually.
 - English/Russian interface toggle; the announcement is sent in the selected language.
 - One-click chat announcement listing the blessings you can provide.
 - `/pba` shows or hides the window.
