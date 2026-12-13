@@ -18,6 +18,8 @@ local L = {
     classFilter="Class: %s", allClasses="ALL", needsOnly="Needs only", allPlayers="Show all",
     soundOn="Sound: ON", soundOff="Sound: OFF",
     warningText="A tracked blessing is about to expire.",
+    issuesOnly="Issues only", nextTarget="Next target", resetCycle="Reset", cycleProgress="Cycle: %d/%d", noPending="No more players need attention.", nextSelected="Target: %s — cast %s manually.", cycleCleared="Processing cycle reset.",
+    expiring="EXPIRING", issueMissing="Missing",
     classNames={WARRIOR="WARRIOR",PALADIN="PALADIN",HUNTER="HUNTER",ROGUE="ROGUE",PRIEST="PRIEST",SHAMAN="SHAMAN",MAGE="MAGE",WARLOCK="WARLOCK",DRUID="DRUID",DEATHKNIGHT="DK"},
   },
   ru = {
@@ -32,6 +34,8 @@ local L = {
     classFilter="Класс: %s", allClasses="ВСЕ", needsOnly="Только без бафов", allPlayers="Все игроки",
     soundOn="Звук: ВКЛ", soundOff="Звук: ВЫКЛ",
     warningText="Скоро закончится благословение.",
+    issuesOnly="Только проблемы", nextTarget="Следующая цель", resetCycle="Сброс", cycleProgress="Обработано: %d/%d", noPending="Нет игроков, требующих внимания.", nextSelected="Цель: %s — вручную примените %s.", cycleCleared="Список обработки сброшен.",
+    expiring="СКОРО", issueMissing="Нет бафа",
     classNames={WARRIOR="ВОИН",PALADIN="ПАЛАДИН",HUNTER="ОХОТНИК",ROGUE="РАЗБОЙНИК",PRIEST="ЖРЕЦ",SHAMAN="ШАМАН",MAGE="МАГ",WARLOCK="ЧЕРНОКНИЖНИК",DRUID="ДРУИД",DEATHKNIGHT="ДК"},
   },
 }
@@ -96,6 +100,26 @@ local function BuffPriority(class, buffs)
   if second and not buffs[second] then missing = missing + 1 end
   return missing
 end
+local function RecommendedBuff(class,buffs)
+  local first,second=string.match(Suggested(class),"(%w+)%s*/%s*(%w+)")
+  if first and not buffs[first] then return first end
+  if second and not buffs[second] then return second end
+  local soonest,short
+  for _,key in ipairs({"BoK","BoM","BoW"}) do
+    local buff=buffs[key]
+    if buff and buff.seconds and buff.seconds>0 and buff.seconds<=120 and (not soonest or buff.seconds<soonest) then
+      soonest=buff.seconds; short=key
+    end
+  end
+  return short
+end
+local function HasExpiringBuff(buffs)
+  for _,key in ipairs({"BoK","BoM","BoW"}) do
+    local buff=buffs[key]
+    if buff and buff.seconds and buff.seconds>0 and buff.seconds<=120 then return true end
+  end
+  return false
+end
 
 local C = {
   bg={0.055,0.063,0.075,0.97}, panel={0.09,0.105,0.12,1},
@@ -130,7 +154,7 @@ local function MakeButton(parent, width, height, label, onClick)
 end
 
 local frame=CreateFrame("Frame","PaladinBuffAssistantFrame",UIParent)
-frame:SetWidth(390); frame:SetHeight(440); frame:SetPoint("CENTER")
+frame:SetWidth(390); frame:SetHeight(480); frame:SetPoint("CENTER")
 frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
 frame:SetScript("OnDragStart",frame.StartMoving); frame:SetScript("OnDragStop",frame.StopMovingOrSizing)
 Skin(frame,C.bg); frame:Hide()
@@ -149,9 +173,11 @@ subtitle:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-4); subtitle:SetText(Text("sub
 local close=CreateFrame("Button",nil,frame,"UIPanelCloseButton")
 close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() frame:Hide() end)
 
-local langButton, announceButton, requestButton, classButton, needsButton, soundButton
+local langButton, announceButton, requestButton, classButton, needsButton, soundButton, nextButton, resetButton
 local classFilterIndex=1
 local needsOnly=false
+local processedCycle={}
+local cycleProcessed=0
 local classFilters={"ALL","WARRIOR","PALADIN","HUNTER","ROGUE","PRIEST","SHAMAN","MAGE","WARLOCK","DRUID","DEATHKNIGHT"}
 if DB.soundWarnings==nil then DB.soundWarnings=true end
 local warningState={}
@@ -188,7 +214,9 @@ local function UpdateLabels()
     local label=(token=="ALL") and Text("allClasses") or (Text("classNames")[token] or token)
     classButton:SetText(string.format(Text("classFilter"),label))
   end
-  if needsButton then needsButton:SetText(needsOnly and Text("allPlayers") or Text("needsOnly")) end
+  if needsButton then needsButton:SetText(needsOnly and Text("allPlayers") or Text("issuesOnly")) end
+  if nextButton then nextButton:SetText(Text("nextTarget")) end
+  if resetButton then resetButton:SetText(Text("resetCycle")) end
   if soundButton then soundButton:SetText(DB.soundWarnings and Text("soundOn") or Text("soundOff")) end
 end
 langButton=MakeButton(frame,48,22,Text("language"),function()
@@ -292,8 +320,43 @@ requestButton=MakeButton(frame,174,26,Text("requestNone"),function()
   UpdateLabels()
 end)
 requestButton:SetPoint("BOTTOMRIGHT",-14,12)
-local footer=frame:CreateFontString(nil,"OVERLAY","GameFontDisableSmall")
-footer:SetPoint("BOTTOM",0,43); footer:SetText(Text("selectHint"))
+local cycleInfo=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+cycleInfo:SetPoint("BOTTOM",0,67); cycleInfo:SetText("")
+nextButton=MakeButton(frame,142,24,Text("nextTarget"),function()
+  local candidates={}
+  for _,entry in ipairs(PBA.lastEntries or {}) do
+    local key=UnitGUID(entry.unit) or entry.name
+    local recommendation=RecommendedBuff(entry.class,entry.buffs)
+    if recommendation and not processedCycle[key] then
+      candidates[#candidates+1]={entry=entry,key=key,recommendation=recommendation}
+    end
+  end
+  table.sort(candidates,function(a,b)
+    if a.entry.priority~=b.entry.priority then return a.entry.priority>b.entry.priority end
+    local ar=(a.entry.range==Text("inRange")) and 0 or 1
+    local br=(b.entry.range==Text("inRange")) and 0 or 1
+    if ar~=br then return ar<br end
+    return (a.entry.name or "")<(b.entry.name or "")
+  end)
+  local choice=candidates[1]
+  if not choice then
+    DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..Text("noPending"))
+    return
+  end
+  processedCycle[choice.key]=true
+  cycleProcessed=cycleProcessed+1
+  TargetUnit(choice.entry.unit)
+  DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..string.format(Text("nextSelected"),choice.entry.name,choice.recommendation))
+  PBA.Update()
+end)
+nextButton:SetPoint("BOTTOM",frame,"BOTTOM",-48,38)
+resetButton=MakeButton(frame,88,24,Text("resetCycle"),function()
+  processedCycle={}
+  cycleProcessed=0
+  DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..Text("cycleCleared"))
+  PBA.Update()
+end)
+resetButton:SetPoint("LEFT",nextButton,"RIGHT",6,0)
 
 function PBA.Update()
   if not frame:IsShown() then return end
@@ -321,10 +384,20 @@ function PBA.Update()
       }
     end
   end
+  for _,entry in ipairs(entries) do
+    entry.range=UnitRange(entry.unit)
+    entry.expiring=HasExpiringBuff(entry.buffs)
+    entry.hasIssue=(entry.priority>0 or entry.expiring or entry.range==Text("outRange"))
+  end
   table.sort(entries,function(a,b)
     if a.priority~=b.priority then return a.priority>b.priority end
+    if a.expiring~=b.expiring then return a.expiring end
+    local ar=(a.range==Text("inRange")) and 0 or 1
+    local br=(b.range==Text("inRange")) and 0 or 1
+    if ar~=br then return ar<br end
     return (a.name or "") < (b.name or "")
   end)
+  PBA.lastEntries=entries
 
   local count=#entries
   local needsBuff=0
@@ -336,7 +409,7 @@ function PBA.Update()
     for short in pairs(buffCounts) do if entry.buffs[short] then buffCounts[short]=buffCounts[short]+1 end end
     CheckExpiryWarnings(entry.unit,entry.buffs)
     local classMatches=(classFilters[classFilterIndex]=="ALL" or entry.class==classFilters[classFilterIndex])
-    local needsMatches=(not needsOnly or entry.priority>0)
+    local needsMatches=(not needsOnly or entry.hasIssue)
     if classMatches and needsMatches then filtered[#filtered+1]=entry end
   end
   local displayed=0
@@ -344,7 +417,7 @@ function PBA.Update()
     displayed=displayed+1
     if displayed<=#rows then
       local classColor=(entry.class and RAID_CLASS_COLORS[entry.class] and RAID_CLASS_COLORS[entry.class].colorStr) or "ffffff"
-      local rangeText=UnitRange(entry.unit)
+      local rangeText=entry.range
       local row=rows[displayed]
       row.name:SetText("|cff"..classColor..entry.name.."|r")
       for _,cell in ipairs(row.buffs) do
@@ -392,6 +465,11 @@ function PBA.Update()
   info:SetText(string.format(Text("group"),count).."  |  "..string.format(Text("needsBuff"),needsBuff))
   local percent=(count>0) and math.floor(covered*100/count+0.5) or 0
   coverage:SetText(string.format(Text("coverage"),covered,count,percent).."  |  "..string.format(Text("buffCounts"),buffCounts.BoK,buffCounts.BoM,buffCounts.BoW))
+  local eligible=0
+  for _,entry in ipairs(entries) do
+    if RecommendedBuff(entry.class,entry.buffs) then eligible=eligible+1 end
+  end
+  cycleInfo:SetText(string.format(Text("cycleProgress"),cycleProcessed,eligible))
   UpdateLabels()
 end
 
