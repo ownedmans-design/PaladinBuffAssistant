@@ -9,6 +9,9 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 - Whisper request queue: players can whisper `BoK`, `BoM`, `BoW` (also `Kings`, `Might`, `Wisdom`); click the request button to select the requester as your target.
 - Range status for each group member.
 - Players missing their class-priority blessings are sorted toward the top of the list.
+- Raid coverage summary: fully covered players, coverage percentage, and player counts for BoK/BoM/BoW.
+- Class filter and a `Needs only` filter to focus on players missing recommended blessings.
+- Optional sound warning when a tracked blessing has 2 minutes or less remaining; toggle it in the panel (enabled by default).
 - Click a player row to select that group member as your target before casting a blessing.
 - Click a blessing icon (BoK, BoM or BoW) to select that player as your target and show the corresponding spell name; cast the spell manually.
 - English/Russian interface toggle; the announcement is sent in the selected language.
