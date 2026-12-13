@@ -154,14 +154,18 @@ for i=1,16 do
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
   local buffs = {}
-  for j, spell in ipairs({20217,19740,19742}) do
+  local blessingIcons = {
+    "Interface/Icons/Spell_Magic_MageArmor",       -- Blessing of Kings
+    "Interface/Icons/Spell_Holy_FistOfJustice",    -- Blessing of Might
+    "Interface/Icons/Spell_Holy_SealOfWisdom",     -- Blessing of Wisdom
+  }
+  for j, iconPath in ipairs(blessingIcons) do
     local holder = CreateFrame("Frame",nil,row)
     holder:SetSize(48,18)
     holder:SetPoint("LEFT",name,"RIGHT",4+(j-1)*50,0)
     local icon = holder:CreateTexture(nil,"ARTWORK")
     icon:SetSize(16,16); icon:SetPoint("LEFT",0,0)
-    local iconTexture = select(3,GetSpellInfo(spell))
-    if iconTexture then icon:SetTexture(iconTexture) end
+    icon:SetTexture(iconPath)
     local timer = holder:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(28); timer:SetJustifyH("LEFT")
     buffs[j]={icon=icon,timer=timer,short=({"BoK","BoM","BoW"})[j]}
