@@ -43,6 +43,76 @@ local L = {
 }
 local function Text(key) return L[DB.language][key] or key end
 
+-- Forever characters have a main name and a secondary name (surname).
+-- UnitName returns these as two values; the second value is NOT a realm.
+local function UnitCharacterName(unit)
+  if not unit then return nil end
+  if GetUnitName then
+    local ok, fullName=pcall(GetUnitName,unit,true)
+    if ok and type(fullName)=="string" and fullName~="" then
+      return fullName:gsub("^%s+",""):gsub("%s+$","")
+    end
+  end
+  if not UnitName then return nil end
+  local firstName,secondName=UnitName(unit)
+  if type(firstName)~="string" or firstName=="" then return nil end
+  if type(secondName)=="string" and secondName~="" then
+    local suffix=" "..secondName
+    if firstName:sub(-#suffix)~=suffix then
+      return firstName..suffix
+    end
+  end
+  return firstName
+end
+
+local function NormalizeCharacterName(name)
+  if type(name)~="string" then return "" end
+  name=name:gsub("^%s+",""):gsub("%s+$","")
+  name=name:gsub("%s+"," ")
+  return string.lower(name)
+end
+
+local function FirstCharacterName(name)
+  return (name or ""):match("^([^%s]+)") or ""
+end
+
+local function GroupUnitTokens()
+  local units={}
+  if GetNumRaidMembers and GetNumRaidMembers()>0 then
+    for i=1,GetNumRaidMembers() do units[#units+1]="raid"..i end
+  elseif GetNumPartyMembers and GetNumPartyMembers()>0 then
+    units[#units+1]="player"
+    for i=1,GetNumPartyMembers() do units[#units+1]="party"..i end
+  else
+    units[1]="player"
+  end
+  return units
+end
+
+local function FindGroupUnitByName(sender)
+  local wanted=NormalizeCharacterName(sender)
+  if wanted=="" then return nil end
+  local units=GroupUnitTokens()
+  local firstMatch,firstMatchCount
+  firstMatchCount=0
+  for _,unit in ipairs(units) do
+    if UnitExists(unit) then
+      local fullName=UnitCharacterName(unit)
+      if NormalizeCharacterName(fullName)==wanted then
+        return unit
+      end
+      if NormalizeCharacterName(FirstCharacterName(fullName))==wanted then
+        firstMatch=unit
+        firstMatchCount=firstMatchCount+1
+      end
+    end
+  end
+  -- A main-name-only sender is accepted only when it identifies one group
+  -- member unambiguously. Never select an arbitrary same-first-name player.
+  if firstMatchCount==1 then return firstMatch end
+  return nil
+end
+
 -- Tracked Forever blessings: Kings, Might and Wisdom.
 -- Sanctuary was removed in the Forever paladin changes; Salvation is no longer a blessing.
 local BLESSINGS = {
@@ -102,7 +172,7 @@ local function BlessingStatus(unit)
         local remaining=(expiration and expiration>0) and math.max(0,expiration-GetTime()) or nil
         local caster=aura.sourceUnit
         local isOwn=caster and ((UnitIsUnit and UnitIsUnit(caster,"player")) or caster=="player") or false
-        local casterName=caster and UnitName and UnitName(caster) or nil
+        local casterName=caster and UnitCharacterName(caster) or nil
         local casterClass
         if caster and UnitExists and UnitExists(caster) and UnitClass then
           local _,classToken=UnitClass(caster)
@@ -344,18 +414,10 @@ local function GroupChannel()
   return nil
 end
 local function FindGroupPaladin(sender)
-  local shortName=(sender or ""):match("^[^-]+") or sender
-  local total=(GetNumRaidMembers and GetNumRaidMembers()>0) and GetNumRaidMembers() or ((GetNumPartyMembers and GetNumPartyMembers()>0) and GetNumPartyMembers()+1 or 1)
-  for i=1,total do
-    local unit
-    if GetNumRaidMembers and GetNumRaidMembers()>0 then unit="raid"..i
-    elseif i==1 then unit="player"
-    else unit="party"..(i-1) end
-    if UnitExists(unit) and UnitName(unit)==shortName then
-      local _,class=UnitClass(unit)
-      return unit,class,UnitGUID(unit)
-    end
-  end
+  local unit=FindGroupUnitByName(sender)
+  if not unit then return nil end
+  local _,class=UnitClass(unit)
+  return unit,class,UnitGUID(unit)
 end
 local function GetPaladinRole()
   if not GetTalentTabInfo then return "BALANCED" end
@@ -687,20 +749,7 @@ announceButton:SetPoint("BOTTOMLEFT",14,12)
 requestButton=MakeButton(frame,174,26,Text("requestNone"),function()
   if #pendingRequests == 0 then return end
   local request=table.remove(pendingRequests,1)
-  local wanted=string.lower(request.sender:match("^[^-]+") or request.sender)
-  local foundUnit
-  local total=(GetNumRaidMembers and GetNumRaidMembers()>0) and GetNumRaidMembers() or ((GetNumPartyMembers and GetNumPartyMembers()>0) and GetNumPartyMembers()+1 or 1)
-  for i=1,total do
-    local unit
-    if GetNumRaidMembers and GetNumRaidMembers()>0 then unit="raid"..i
-    elseif i==1 and GetNumPartyMembers and GetNumPartyMembers()>0 then unit="player"
-    elseif i==1 then unit="player"
-    else unit="party"..(i-1) end
-    if UnitExists(unit) then
-      local unitName=string.lower(UnitName(unit) or "")
-      if unitName==wanted then foundUnit=unit; break end
-    end
-  end
+  local foundUnit=FindGroupUnitByName(request.sender)
   if foundUnit then
     TargetUnit(foundUnit)
     DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..Text("requestSelected")..request.short.." — "..request.sender)
@@ -773,8 +822,8 @@ function PBA.Update()
     if UnitExists(unit) then
       liveUnits[unit]=true
       local guid=UnitGUID(unit)
-      liveTargets[guid or UnitName(unit) or unit]=true
-      local name=UnitName(unit) or "?"
+      liveTargets[guid or UnitCharacterName(unit) or unit]=true
+      local name=UnitCharacterName(unit) or "?"
       local _,class=UnitClass(unit)
       local buffTimes=BlessingStatus(unit)
       entries[#entries+1]={
@@ -815,7 +864,7 @@ function PBA.Update()
         if not state.baselineExpiration or refreshed then
           state.status="completed"
           state.completedExpiration=aura.expiration
-          state.completedBy=aura.isOwn and (UnitName("player") or "you") or (aura.casterName or "?")
+          state.completedBy=aura.isOwn and (UnitCharacterName("player") or "you") or (aura.casterName or "?")
         end
       elseif state and state.status=="completed" then
         if not aura or (state.completedExpiration and aura.expiration and aura.expiration<state.completedExpiration-5) then
@@ -947,7 +996,7 @@ function PBA.Update()
         if not self.unit or not UnitExists(self.unit) then return end
         local _,unitClass=UnitClass(self.unit)
         GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
-        GameTooltip:SetText(UnitName(self.unit) or "?")
+        GameTooltip:SetText(UnitCharacterName(self.unit) or "?")
         GameTooltip:AddLine(Text("suggestion")..Suggested(unitClass),0.35,0.88,0.82)
         local tracked=PBA.lastEntriesByUnit and PBA.lastEntriesByUnit[self.unit]
         if tracked and tracked.assignmentStatuses then
