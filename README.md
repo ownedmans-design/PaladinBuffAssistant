@@ -5,6 +5,8 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 ## Features
 - Dark, compact panel with teal accents, draggable title bar and class-colored names.
 - Party and raid blessing icons with remaining-duration timers for each player (BoK, BoM and BoW), refreshed every second.
+- Greater Blessing variants are identified with a `G` marker (or `Б` in Russian) next to their remaining timer.
+- Whisper request queue: players can whisper `BoK`, `BoM`, `BoW` (also `Kings`, `Might`, `Wisdom`); click the request button to select the requester as your target.
 - Range status for each group member.
 - Players missing their class-priority blessings are sorted toward the top of the list.
 - Click a player row to select that group member as your target before casting a blessing.
