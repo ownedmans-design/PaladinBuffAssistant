@@ -181,7 +181,7 @@ local function Skin(frame, color)
   frame:SetBackdropBorderColor(unpack(C.border))
 end
 local function MakeButton(parent, width, height, label, onClick)
-  local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate")
+  local b=CreateFrame("Button",nil,parent,"UIPanelButtonTemplate, BackdropTemplate")
   b:SetWidth(width); b:SetHeight(height); b:SetText(label)
   b:SetScript("OnClick",onClick)
   b:SetNormalFontObject(GameFontNormalSmall)
@@ -196,7 +196,7 @@ local function MakeButton(parent, width, height, label, onClick)
   return b
 end
 
-local frame=CreateFrame("Frame","PaladinBuffAssistantFrame",UIParent)
+local frame=CreateFrame("Frame","PaladinBuffAssistantFrame",UIParent,"BackdropTemplate")
 local function SaveFramePosition()
   local point,_,relativePoint,x,y=frame:GetPoint(1)
   DB.position={point=point or "CENTER",relativePoint=relativePoint or point or "CENTER",x=x or 0,y=y or 0}
@@ -221,7 +221,7 @@ frame:SetScript("OnDragStart",frame.StartMoving)
 frame:SetScript("OnDragStop",function(self) self:StopMovingOrSizing(); SaveFramePosition() end)
 Skin(frame,C.bg); frame:SetAlpha(DB.panelAlpha); frame:SetScale(DB.compact and 0.9 or 1); frame:Hide()
 
-local header=CreateFrame("Frame",nil,frame)
+local header=CreateFrame("Frame",nil,frame,"BackdropTemplate")
 header:SetPoint("TOPLEFT",1,-1); header:SetPoint("TOPRIGHT",-1,-1); header:SetHeight(56)
 Skin(header,C.header)
 local accent=header:CreateTexture(nil,"ARTWORK")
@@ -449,7 +449,7 @@ langButton=MakeButton(frame,48,22,Text("language"),function()
 end)
 langButton:SetPoint("TOPRIGHT",-38,-63)
 
-settingsPanel=CreateFrame("Frame",nil,frame)
+settingsPanel=CreateFrame("Frame",nil,frame,"BackdropTemplate")
 settingsPanel:SetSize(194,184)
 settingsPanel:SetPoint("TOPRIGHT",frame,"TOPRIGHT",194,-58)
 Skin(settingsPanel,C.panel)
