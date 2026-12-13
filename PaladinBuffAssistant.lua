@@ -154,7 +154,7 @@ local function MakeButton(parent, width, height, label, onClick)
 end
 
 local frame=CreateFrame("Frame","PaladinBuffAssistantFrame",UIParent)
-frame:SetWidth(390); frame:SetHeight(480); frame:SetPoint("CENTER")
+frame:SetWidth(390); frame:SetHeight(500); frame:SetPoint("CENTER")
 frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
 frame:SetScript("OnDragStart",frame.StartMoving); frame:SetScript("OnDragStop",frame.StopMovingOrSizing)
 Skin(frame,C.bg); frame:Hide()
@@ -321,7 +321,7 @@ requestButton=MakeButton(frame,174,26,Text("requestNone"),function()
 end)
 requestButton:SetPoint("BOTTOMRIGHT",-14,12)
 local cycleInfo=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-cycleInfo:SetPoint("BOTTOM",0,67); cycleInfo:SetText("")
+cycleInfo:SetPoint("BOTTOM",0,70); cycleInfo:SetText("")
 nextButton=MakeButton(frame,142,24,Text("nextTarget"),function()
   local candidates={}
   for _,entry in ipairs(PBA.lastEntries or {}) do
