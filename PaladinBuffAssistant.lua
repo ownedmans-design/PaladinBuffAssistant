@@ -528,7 +528,7 @@ end)
 soundButton:SetPoint("TOPLEFT",248,-96)
 local rows={}
 for i=1,16 do
-  local row=CreateFrame("Button",nil,frame)
+  local row=CreateFrame("Button",nil,frame,"BackdropTemplate")
   row:SetHeight(19); row:SetPoint("TOPLEFT",10,-150-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-150-(i-1)*19)
   Skin(row,(i%2==0) and C.panel or C.bg)
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
