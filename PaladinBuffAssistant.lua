@@ -263,11 +263,13 @@ local function HasPriorityPeerClaim(targetGUID,short)
   return false
 end
 local function ReceivePeerClaims(message,sender)
-  local senderGUID,payload=message:match("^C|([^|]+)|(.+)$")
-  if not senderGUID or not payload then return end
+  local kind,senderGUID,payload=message:match("^([HC])|([^|]+)|?(.*)$")
+  if not kind or not senderGUID then return end
   local _,class,actualGUID=FindGroupPaladin(sender)
   if class~="PALADIN" or actualGUID~=senderGUID or senderGUID==ownGUID then return end
   peerLastSeen[senderGUID]=GetTime()
+  if kind=="H" then return end
+  if not payload or payload=="" then return end
   for item in payload:gmatch("[^;]+") do
     local targetGUID,short=item:match("^([^,]+),(%w+)$")
     if targetGUID and (short=="BoK" or short=="BoM" or short=="BoW") then
@@ -279,10 +281,13 @@ local function ReceivePeerClaims(message,sender)
 end
 local function BroadcastPeerClaims(entries)
   local channel=GroupChannel()
-  if not channel or not SendAddonMessage or not ownGUID then return end
+  if not channel or not SendAddonMessage then return end
+  ownGUID=ownGUID or UnitGUID("player")
+  if not ownGUID then return end
   local now=GetTime()
   if now-lastClaimBroadcast<10 then return end
   lastClaimBroadcast=now
+  SendAddonMessage(ADDON_PREFIX,"H|"..ownGUID,channel)
   local claims={}
   for _,entry in ipairs(entries) do
     local targetGUID=UnitGUID(entry.unit)
