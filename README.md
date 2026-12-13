@@ -4,7 +4,7 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 
 ## Features
 - Dark, compact panel with teal accents, draggable title bar and class-colored names.
-- Party and raid blessing timers for each player (BoK, BoM and BoW), refreshed every second.
+- Party and raid blessing icons with remaining-duration timers for each player (BoK, BoM and BoW), refreshed every second.
 - Range status for each group member.
 - Click a player row to select that group member as your target before casting a blessing.
 - English/Russian interface toggle; the announcement is sent in the selected language.
