@@ -12,7 +12,7 @@ local L = {
     close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
         available="Available", none="No blessing detected",
-    hint="Use /pba to show or hide", settings="Settings", profile="Group size: %s", players="players", compact="Compact: %s", on="ON", off="OFF", width="Width: %d", height="Height: %d", opacity="Opacity: %d%%", resetPosition="Reset position", closeSettings="Close",
+    hint="Use /pba to show or hide", settings="Settings", minimapTitle="Paladin Buff Assistant", minimapLeft="Left-click: show / hide", minimapRight="Right-click: settings", minimapDrag="Drag: move button", profile="Group size: %s", players="players", compact="Compact: %s", on="ON", off="OFF", width="Width: %d", height="Height: %d", opacity="Opacity: %d%%", resetPosition="Reset position", closeSettings="Close",
     suggestion="Suggested: ",
     coverage="Full coverage: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Aura coverage: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Expiring ≤5m: %d",
     classFilter="Class: %s", allClasses="ALL", needsOnly="Needs only", allPlayers="Show all",
@@ -29,7 +29,7 @@ local L = {
     close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
-    hint="Команда /pba — показать или скрыть окно", settings="Настройки", profile="Размер группы: %s", players="игроков", compact="Компактный режим: %s", on="ВКЛ", off="ВЫКЛ", width="Ширина: %d", height="Высота: %d", opacity="Прозрачность: %d%%", resetPosition="Сбросить позицию", closeSettings="Закрыть",
+    hint="Команда /pba — показать или скрыть окно", settings="Настройки", minimapTitle="Paladin Buff Assistant", minimapLeft="ЛКМ: показать / скрыть", minimapRight="ПКМ: настройки", minimapDrag="Перетащите, чтобы переместить", profile="Размер группы: %s", players="игроков", compact="Компактный режим: %s", on="ВКЛ", off="ВЫКЛ", width="Ширина: %d", height="Высота: %d", opacity="Прозрачность: %d%%", resetPosition="Сбросить позицию", closeSettings="Закрыть",
     suggestion="Подходит: ",
     coverage="Полное покрытие: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Покрытие: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Истекают ≤5м: %d",
     classFilter="Класс: %s", allClasses="ВСЕ", needsOnly="Только без бафов", allPlayers="Все игроки",
@@ -627,7 +627,6 @@ UpdateRosterScrollSize=function()
   local width=math.max(100,(rosterScroll:GetWidth() or 0)-24)
   rosterContent:SetWidth(width)
   rosterContent:SetHeight(#rows*20)
-  for _,row in ipairs(rows) do row.frame:SetWidth(width) end
   if rosterScroll.UpdateScrollChildRect then rosterScroll:UpdateScrollChildRect() end
 end
 rosterScroll:SetScript("OnSizeChanged",function() if UpdateRosterScrollSize then UpdateRosterScrollSize() end end)
@@ -1040,10 +1039,10 @@ if Minimap then
   minimapButton:SetScript("OnDragStop",function(self) self:SetScript("OnUpdate",nil) end)
   minimapButton:SetScript("OnEnter",function(self)
     GameTooltip:SetOwner(self,"ANCHOR_LEFT")
-    GameTooltip:SetText("Paladin Buff Assistant")
-    GameTooltip:AddLine("Left-click: show / hide",0.7,0.8,0.8)
-    GameTooltip:AddLine("Right-click: settings",0.7,0.8,0.8)
-    GameTooltip:AddLine("Drag: move button",0.7,0.8,0.8)
+    GameTooltip:SetText(Text("minimapTitle"))
+    GameTooltip:AddLine(Text("minimapLeft"),0.7,0.8,0.8)
+    GameTooltip:AddLine(Text("minimapRight"),0.7,0.8,0.8)
+    GameTooltip:AddLine(Text("minimapDrag"),0.7,0.8,0.8)
     GameTooltip:Show()
   end)
   minimapButton:SetScript("OnLeave",function() GameTooltip:Hide() end)
