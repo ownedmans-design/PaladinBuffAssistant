@@ -19,7 +19,7 @@ local L = {
     title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда",
     player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
     close="Закрыть", language="EN", announce="Сообщить о бафах",
-    announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
+    announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
     hint="Команда /pba — показать или скрыть окно",
     suggestion="Подходит: ",
@@ -27,7 +27,7 @@ local L = {
 }
 local function Text(key) return L[DB.language][key] or key end
 
--- Forever's current blessing set: Kings, Might, Wisdom and Light.
+-- Tracked Forever blessings: Kings, Might and Wisdom.
 -- Sanctuary was removed in the Forever paladin changes; Salvation is no longer a blessing.
 local BLESSINGS = {
   { short="BoK", label="Kings", ids={20217,25898}, classes={PALADIN=true,DRUID=true,SHAMAN=true,HUNTER=true,ROGUE=true,WARRIOR=true,MAGE=true,PRIEST=true,WARLOCK=true} },
