@@ -8,21 +8,19 @@ if DB.language ~= "ru" and DB.language ~= "en" then DB.language = "en" end
 local L = {
   en = {
     title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker",
-    player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d",
+    player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
     close="Close", language="RU", announce="Announce buffs",
-    announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom), BoL (Light). Whisper me one of these abbreviations: BoK, BoM, BoW or BoL, and I'll buff you.",
-    announceSolo="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom), BoL (Light). Whisper me one of these abbreviations: BoK, BoM, BoW or BoL, and I'll buff you.",
-    available="Available", none="No blessing detected",
+    announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
+        available="Available", none="No blessing detected",
     hint="Use /pba to show or hide",
     suggestion="Suggested: ",
   },
   ru = {
     title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда",
-    player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d",
+    player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
     close="Закрыть", language="EN", announce="Сообщить о бафах",
-    announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom), BoL (Light). Напишите мне в личные сообщения английское сокращение: BoK, BoM, BoW или BoL, и я вас бафну.",
-    announceSolo="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom), BoL (Light). Напишите мне в личные сообщения английское сокращение: BoK, BoM, BoW или BoL, и я вас бафну.",
-    available="Есть баф", none="Благословение не найдено",
+    announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
+        available="Есть баф", none="Благословение не найдено",
     hint="Команда /pba — показать или скрыть окно",
     suggestion="Подходит: ",
   },
@@ -35,7 +33,6 @@ local BLESSINGS = {
   { short="BoK", label="Kings", ids={20217,25898}, classes={PALADIN=true,DRUID=true,SHAMAN=true,HUNTER=true,ROGUE=true,WARRIOR=true,MAGE=true,PRIEST=true,WARLOCK=true} },
   { short="BoM", label="Might", ids={19740,25782}, classes={WARRIOR=true,DEATHKNIGHT=true,ROGUE=true,HUNTER=true,PALADIN=true} },
   { short="BoW", label="Wisdom", ids={19742,25894}, classes={PALADIN=true,DRUID=true,SHAMAN=true,HUNTER=true,ROGUE=true,WARRIOR=true,MAGE=true,PRIEST=true,WARLOCK=true} },
-  { short="BoL", label="Light", ids={19977,25890}, classes={PALADIN=true} },
 }
 local blessingNames = {}
 for _, b in ipairs(BLESSINGS) do
@@ -45,12 +42,39 @@ for _, b in ipairs(BLESSINGS) do
   end
 end
 
-local function HasBlessing(unit)
+local function FormatTime(seconds)
+  if seconds <= 0 then return "0:00" end
+  local minutes = math.floor(seconds / 60)
+  local secs = math.floor(seconds - minutes * 60)
+  if minutes > 0 then return string.format("%d:%02d", minutes, secs) end
+  return string.format("%ds", secs)
+end
+local function BlessingStatus(unit)
+  local found = {}
   for i=1,40 do
-    local name = UnitBuff(unit,i)
+    local name, _, _, _, _, duration, expiration = UnitBuff(unit,i)
     if not name then break end
-    if blessingNames[name] then return blessingNames[name] end
+    local short = blessingNames[name]
+    if short then
+      found[short] = (expiration and expiration > 0) and FormatTime(expiration - GetTime()) or "∞"
+    end
   end
+  local parts = {}
+  for _, short in ipairs({"BoK","BoM","BoW"}) do
+    parts[#parts+1] = short .. " " .. (found[short] or "—")
+  end
+  return table.concat(parts, "  "), next(found) ~= nil
+end
+local function UnitRange(unit)
+  local spellName = GetSpellInfo(19740)
+  if spellName and IsSpellInRange then
+    local result = IsSpellInRange(spellName, unit)
+    if result == 1 then return Text("inRange") end
+    if result == 0 then return Text("outRange") end
+  end
+  if CheckInteractDistance and CheckInteractDistance(unit,4) then return Text("inRange") end
+  if CheckInteractDistance then return Text("outRange") end
+  return Text("unknownRange")
 end
 local function Suggested(class)
   if class=="WARRIOR" or class=="DEATHKNIGHT" or class=="ROGUE" or class=="HUNTER" then return "BoM / BoK" end
@@ -128,14 +152,14 @@ local info=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 info:SetPoint("TOPLEFT",14,-66); info:SetText(Text("hint"))
 local rows={}
 for i=1,16 do
-  local row=CreateFrame("Frame",nil,frame)
-  row:SetHeight(18); row:SetPoint("TOPLEFT",10,-96-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-96-(i-1)*19)
+  local row=CreateFrame("Button",nil,frame)
+  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-96-(i-1)*20); row:SetPoint("TOPRIGHT",-10,-96-(i-1)*20)
   Skin(row,(i%2==0) and C.panel or C.bg)
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-  name:SetPoint("LEFT",8,0); name:SetWidth(150); name:SetJustifyH("LEFT")
+  name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
   local status=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
-  status:SetPoint("RIGHT",-8,0); status:SetWidth(190); status:SetJustifyH("RIGHT")
-  rows[i]={frame=row,name=name,status=status}
+  status:SetPoint("RIGHT",-8,0); status:SetWidth(245); status:SetJustifyH("RIGHT")
+  rows[i]={frame=row,name=name,status=status,unit=nil}
 end
 announceButton=MakeButton(frame,170,26,Text("announce"),function()
   local channel
@@ -146,7 +170,7 @@ announceButton=MakeButton(frame,170,26,Text("announce"),function()
 end)
 announceButton:SetPoint("BOTTOMLEFT",14,12)
 local footer=frame:CreateFontString(nil,"OVERLAY","GameFontDisableSmall")
-footer:SetPoint("BOTTOMRIGHT",-14,19); footer:SetText("Paladin Buff Assistant  |  /pba")
+footer:SetPoint("BOTTOMRIGHT",-14,19); footer:SetText(Text("selectHint"))
 
 function PBA.Update()
   if not frame:IsShown() then return end
@@ -167,19 +191,21 @@ function PBA.Update()
         local name=UnitName(unit) or "?"
         local _,class=UnitClass(unit)
         local classColor=(class and RAID_CLASS_COLORS[class] and RAID_CLASS_COLORS[class].colorStr) or "ffffff"
-        local buff=HasBlessing(unit)
+        local buffText, hasBuff = BlessingStatus(unit)
+        local rangeText = UnitRange(unit)
         rows[count].name:SetText("|cff"..classColor..name.."|r")
-        if buff then
-          rows[count].status:SetText("|cff55d99a"..buff.."  "..Text("available").."|r")
-        else
-          rows[count].status:SetText("|cffff665e"..Text("missing").."|r  |cff9aa3a8"..Text("suggestion")..Suggested(class).."|r")
-        end
+        local rangeColor = (rangeText == Text("inRange")) and "55d99a" or ((rangeText == Text("outRange")) and "ff665e" or "d6b45e")
+        rows[count].status:SetText("|cff"..(hasBuff and "55d99a" or "ff665e")..buffText.."|r  |cff"..rangeColor..rangeText.."|r")
+        rows[count].unit = unit
+        rows[count].frame:SetScript("OnClick",function(self)
+          if self.unit and UnitExists(self.unit) then TargetUnit(self.unit) end
+        end)
         rows[count].frame:Show()
       end
     end
   end
-  for i=count+1,#rows do rows[i].name:SetText(""); rows[i].status:SetText(""); rows[i].frame:Hide() end
-  info:SetText(string.format(Text("group"),count).."  |  "..Text("hint"))
+  for i=count+1,#rows do rows[i].name:SetText(""); rows[i].status:SetText(""); rows[i].unit=nil; rows[i].frame:Hide() end
+  info:SetText(string.format(Text("group"),count).."  |  "..Text("selectHint"))
 end
 
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
@@ -187,6 +213,14 @@ frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("UNIT_AURA")
 frame:SetScript("OnEvent",function(_,event,unit)
   if event~="UNIT_AURA" or (unit and (unit=="player" or unit:match("^party") or unit:match("^raid"))) then
+    PBA.Update()
+  end
+end)
+local refreshElapsed = 0
+frame:SetScript("OnUpdate",function(_,elapsed)
+  refreshElapsed = refreshElapsed + elapsed
+  if refreshElapsed >= 1 then
+    refreshElapsed = 0
     PBA.Update()
   end
 end)
