@@ -8,7 +8,7 @@ if DB.language ~= "ru" and DB.language ~= "en" then DB.language = "en" end
 local L = {
   en = {
     title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker",
-    player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
+    player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
     close="Close", language="RU", announce="Announce buffs",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
         available="Available", none="No blessing detected",
@@ -17,7 +17,7 @@ local L = {
   },
   ru = {
     title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда",
-    player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
+    player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
     close="Закрыть", language="EN", announce="Сообщить о бафах",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
@@ -56,7 +56,8 @@ local function BlessingStatus(unit)
     if not name then break end
     local short = blessingNames[name]
     if short then
-      found[short] = (expiration and expiration > 0) and FormatTime(expiration - GetTime()) or "∞"
+      local remaining = (expiration and expiration > 0) and math.max(0, expiration - GetTime()) or nil
+      found[short] = { text=remaining and FormatTime(remaining) or "∞", seconds=remaining }
     end
   end
   return found, next(found) ~= nil
@@ -77,6 +78,13 @@ local function Suggested(class)
   if class=="MAGE" or class=="WARLOCK" or class=="PRIEST" then return "BoW / BoK" end
   if class=="PALADIN" then return "BoK / BoW" end
   return "BoK / BoW"
+end
+local function BuffPriority(class, buffs)
+  local first, second = string.match(Suggested(class), "(%w+)%s*/%s*(%w+)")
+  local missing = 0
+  if first and not buffs[first] then missing = missing + 2 end
+  if second and not buffs[second] then missing = missing + 1 end
+  return missing
 end
 
 local C = {
@@ -194,46 +202,79 @@ function PBA.Update()
   else
     units[1]="player"
   end
-  local count=0
+
+  -- Build a snapshot first, then sort players who need their class-priority
+  -- blessings to the top. This only changes display order, never unit IDs.
+  local entries={}
   for _,unit in ipairs(units) do
     if UnitExists(unit) then
-      count=count+1
-      if count<=#rows then
-        local name=UnitName(unit) or "?"
-        local _,class=UnitClass(unit)
-        local classColor=(class and RAID_CLASS_COLORS[class] and RAID_CLASS_COLORS[class].colorStr) or "ffffff"
-        local buffTimes, hasBuff = BlessingStatus(unit)
-        local rangeText = UnitRange(unit)
-        rows[count].name:SetText("|cff"..classColor..name.."|r")
-        for _, cell in ipairs(rows[count].buffs) do
-          local remaining = buffTimes[cell.short]
-          if remaining then
-            cell.timer:SetText(remaining)
-            cell.timer:SetTextColor(0.35,0.88,0.62)
-            cell.icon:SetAlpha(1)
+      local name=UnitName(unit) or "?"
+      local _,class=UnitClass(unit)
+      local buffTimes=BlessingStatus(unit)
+      entries[#entries+1]={
+        unit=unit, name=name, class=class, buffs=buffTimes,
+        priority=BuffPriority(class,buffTimes),
+      }
+    end
+  end
+  table.sort(entries,function(a,b)
+    if a.priority~=b.priority then return a.priority>b.priority end
+    return (a.name or "") < (b.name or "")
+  end)
+
+  local count=0
+  local needsBuff=0
+  for _,entry in ipairs(entries) do
+    count=count+1
+    if entry.priority>0 then needsBuff=needsBuff+1 end
+    if count<=#rows then
+      local classColor=(entry.class and RAID_CLASS_COLORS[entry.class] and RAID_CLASS_COLORS[entry.class].colorStr) or "ffffff"
+      local rangeText=UnitRange(entry.unit)
+      local row=rows[count]
+      row.name:SetText("|cff"..classColor..entry.name.."|r")
+      for _,cell in ipairs(row.buffs) do
+        local buff=entry.buffs[cell.short]
+        if buff then
+          cell.timer:SetText(buff.text)
+          if buff.seconds and buff.seconds<=120 then
+            cell.timer:SetTextColor(0.98,0.34,0.30)
+          elseif buff.seconds and buff.seconds<=600 then
+            cell.timer:SetTextColor(0.96,0.75,0.28)
           else
-            cell.timer:SetText("--")
-            cell.timer:SetTextColor(0.52,0.56,0.58)
-            cell.icon:SetAlpha(0.28)
+            cell.timer:SetTextColor(0.35,0.88,0.62)
           end
+          cell.icon:SetAlpha(1)
+        else
+          cell.timer:SetText("--")
+          cell.timer:SetTextColor(0.52,0.56,0.58)
+          cell.icon:SetAlpha(0.28)
         end
-        local rangeColor = (rangeText == Text("inRange")) and {0.33,0.85,0.60} or ((rangeText == Text("outRange")) and {0.95,0.40,0.36} or {0.82,0.69,0.36})
-        rows[count].range:SetText(rangeText)
-        rows[count].range:SetTextColor(unpack(rangeColor))
-        rows[count].unit = unit
-        rows[count].frame:SetScript("OnClick",function(self)
-          if self.unit and UnitExists(self.unit) then TargetUnit(self.unit) end
-        end)
-        rows[count].frame:Show()
       end
+      local rangeColor=(rangeText==Text("inRange")) and {0.33,0.85,0.60} or ((rangeText==Text("outRange")) and {0.95,0.40,0.36} or {0.82,0.69,0.36})
+      row.range:SetText(rangeText)
+      row.range:SetTextColor(unpack(rangeColor))
+      row.unit=entry.unit
+      row.frame:SetScript("OnClick",function(self)
+        if self.unit and UnitExists(self.unit) then TargetUnit(self.unit) end
+      end)
+      row.frame:SetScript("OnEnter",function(self)
+        if not self.unit or not UnitExists(self.unit) then return end
+        local _,unitClass=UnitClass(self.unit)
+        GameTooltip:SetOwner(self,"ANCHOR_RIGHT")
+        GameTooltip:SetText(UnitName(self.unit) or "?")
+        GameTooltip:AddLine(Text("suggestion")..Suggested(unitClass),0.35,0.88,0.82)
+        GameTooltip:Show()
+      end)
+      row.frame:SetScript("OnLeave",function() GameTooltip:Hide() end)
+      row.frame:Show()
     end
   end
   for i=count+1,#rows do
     rows[i].name:SetText(""); rows[i].range:SetText(""); rows[i].unit=nil
-    for _, cell in ipairs(rows[i].buffs) do cell.timer:SetText(""); cell.icon:SetAlpha(0.28) end
+    for _,cell in ipairs(rows[i].buffs) do cell.timer:SetText(""); cell.icon:SetAlpha(0.28) end
     rows[i].frame:Hide()
   end
-  info:SetText(string.format(Text("group"),count).."  |  "..Text("selectHint"))
+  info:SetText(string.format(Text("group"),count).."  |  "..string.format(Text("needsBuff"),needsBuff))
 end
 
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
