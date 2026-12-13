@@ -218,6 +218,9 @@ settingsButton=MakeButton(frame,24,20,"⚙",function() if settingsPanel:IsShown(
 settingsButton:SetPoint("RIGHT",close,"LEFT",-2,0)
 
 local langButton, announceButton, requestButton, classButton, needsButton, soundButton, nextButton, resetButton, settingsButton
+local settingsPanel, profileButton, compactButton, widthButton, heightButton, alphaButton, positionButton, closeSettingsButton
+local profileNames={raid10="Raid 10",raid25="Raid 25",raid40="Raid 40",dungeon="Dungeon"}
+local profileOrder={"raid10","raid25","raid40","dungeon"}
 local classFilterIndex=1
 local needsOnly=false
 local processedCycle={}
@@ -425,6 +428,58 @@ langButton=MakeButton(frame,48,22,Text("language"),function()
   if frame:IsShown() then PBA.Update() end
 end)
 langButton:SetPoint("TOPRIGHT",-38,-63)
+
+settingsPanel=CreateFrame("Frame",nil,frame)
+settingsPanel:SetSize(194,184)
+settingsPanel:SetPoint("TOPRIGHT",frame,"TOPRIGHT",194,-58)
+Skin(settingsPanel,C.panel)
+settingsPanel:SetFrameStrata("DIALOG")
+settingsPanel:Hide()
+local settingsTitle=settingsPanel:CreateFontString(nil,"OVERLAY","GameFontNormal")
+settingsTitle:SetPoint("TOPLEFT",10,-9)
+settingsTitle:SetText(Text("settings"))
+local function ApplyWindowSettings()
+  frame:SetSize(DB.panelWidth,DB.panelHeight)
+  frame:SetAlpha(DB.panelAlpha)
+  frame:SetScale(DB.compact and 0.9 or 1)
+  if frame:IsShown() then PBA.Update() end
+  UpdateLabels()
+end
+profileButton=MakeButton(settingsPanel,174,20,"",function()
+  local index=1
+  for i,key in ipairs(profileOrder) do if key==DB.profile then index=i; break end end
+  index=index%#profileOrder+1
+  DB.profile=profileOrder[index]
+  local sizes={raid10={390,520},raid25={410,560},raid40={440,620},dungeon={370,520}}
+  DB.panelWidth=sizes[DB.profile][1]; DB.panelHeight=sizes[DB.profile][2]
+  ApplyWindowSettings()
+end)
+profileButton:SetPoint("TOPLEFT",10,-28)
+compactButton=MakeButton(settingsPanel,174,20,"",function()
+  DB.compact=not DB.compact; ApplyWindowSettings()
+end)
+compactButton:SetPoint("TOPLEFT",10,-51)
+widthButton=MakeButton(settingsPanel,174,20,"",function()
+  DB.panelWidth=DB.panelWidth>=460 and 360 or math.min(480,DB.panelWidth+20)
+  ApplyWindowSettings()
+end)
+widthButton:SetPoint("TOPLEFT",10,-74)
+heightButton=MakeButton(settingsPanel,174,20,"",function()
+  DB.panelHeight=DB.panelHeight>=660 and 520 or math.min(680,DB.panelHeight+40)
+  ApplyWindowSettings()
+end)
+heightButton:SetPoint("TOPLEFT",10,-97)
+alphaButton=MakeButton(settingsPanel,174,20,"",function()
+  DB.panelAlpha=DB.panelAlpha>=0.95 and 0.85 or (DB.panelAlpha>=0.8 and 0.7 or 1)
+  ApplyWindowSettings()
+end)
+alphaButton:SetPoint("TOPLEFT",10,-120)
+positionButton=MakeButton(settingsPanel,174,20,"",function()
+  DB.position=nil; RestoreFramePosition()
+end)
+positionButton:SetPoint("TOPLEFT",10,-143)
+closeSettingsButton=MakeButton(settingsPanel,174,18,"",function() settingsPanel:Hide() end)
+closeSettingsButton:SetPoint("TOPLEFT",10,-165)
 
 local info=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 info:SetPoint("TOPLEFT",14,-66); info:SetText(Text("hint"))
