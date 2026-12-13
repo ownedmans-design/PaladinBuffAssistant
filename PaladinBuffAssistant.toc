@@ -1,4 +1,4 @@
-## Interface: 30300
+## Interface: 16001
 ## Title: Paladin Buff Assistant
 ## Notes: Tracks paladin blessings on party and raid members.
 ## Author: ownedmans-design
