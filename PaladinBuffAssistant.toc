@@ -2,7 +2,7 @@
 ## Title: Paladin Buff Assistant
 ## Notes: Tracks paladin blessings on party and raid members.
 ## Author: ownedmans-design
-## Version: 0.1.0
+## Version: 0.5.0
 ## SavedVariables: PaladinBuffAssistantDB
 
 PaladinBuffAssistant.lua
