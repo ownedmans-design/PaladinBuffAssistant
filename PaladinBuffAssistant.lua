@@ -125,7 +125,7 @@ end
 local function RecommendedBuff(class,buffs)
   if buffs.ownBlessing then
     local own=buffs[buffs.ownBlessingShort]
-    if own and own.seconds and own.seconds>0 and own.seconds<=120 then return buffs.ownBlessingShort end
+    if own and own.seconds and own.seconds>0 and own.seconds<=300 then return buffs.ownBlessingShort end
     return nil
   end
   local first,second=string.match(Suggested(class),"(%w+)%s*/%s*(%w+)")
@@ -139,7 +139,7 @@ end
 local function HasExpiringBuff(buffs)
   for _,key in ipairs({"BoK","BoM","BoW"}) do
     local buff=buffs[key]
-    if buff and buff.seconds and buff.seconds>0 and buff.seconds<=120 then return true end
+    if buff and buff.seconds and buff.seconds>0 and buff.seconds<=300 then return true end
   end
   return false
 end
@@ -213,16 +213,21 @@ local function PlayExpiryWarning()
   PlaySoundFile("Sound\\Interface\\RaidWarning.ogg")
 end
 local function CheckExpiryWarnings(unit,buffs)
+  local thresholds={300,120,60}
   for _,short in ipairs({"BoK","BoM","BoW"}) do
     local buff=buffs[short]
-    local key=unit..":"..short
-    if buff and buff.seconds and buff.seconds>0 and buff.seconds<=120 then
-      if warningState[key]~=buff.expiration then
-        warningState[key]=buff.expiration or true
-        PlayExpiryWarning()
+    if buff and buff.seconds and buff.seconds>0 then
+      for _,threshold in ipairs(thresholds) do
+        local key=unit..":"..short..":"..threshold
+        if buff.seconds<=threshold and warningState[key]~=buff.expiration then
+          warningState[key]=buff.expiration or true
+          PlayExpiryWarning()
+        end
       end
-    elseif not buff then
-      warningState[key]=nil
+    else
+      for _,threshold in ipairs(thresholds) do
+        warningState[unit..":"..short..":"..threshold]=nil
+      end
     end
   end
 end
@@ -352,7 +357,7 @@ local function AssignedBlessing(class,buffs,paladins)
   -- may be recommended for refresh.
   local own=buffs.ownBlessing and buffs[buffs.ownBlessingShort]
   if own then
-    if own.seconds and own.seconds>0 and own.seconds<=120 then return buffs.ownBlessingShort end
+    if own.seconds and own.seconds>0 and own.seconds<=300 then return buffs.ownBlessingShort end
     return nil
   end
   for _,paladin in ipairs(paladins) do
@@ -523,6 +528,7 @@ nextButton=MakeButton(frame,142,24,Text("nextTarget"),function()
     end
   end
   table.sort(candidates,function(a,b)
+    if a.entry.expiring~=b.entry.expiring then return a.entry.expiring end
     if a.entry.priority~=b.entry.priority then return a.entry.priority>b.entry.priority end
     local ar=(a.entry.range==Text("inRange")) and 0 or 1
     local br=(b.entry.range==Text("inRange")) and 0 or 1
@@ -600,8 +606,8 @@ function PBA.Update()
   end
   BroadcastPeerClaims(entries)
   table.sort(entries,function(a,b)
-    if a.priority~=b.priority then return a.priority>b.priority end
     if a.expiring~=b.expiring then return a.expiring end
+    if a.priority~=b.priority then return a.priority>b.priority end
     local ar=(a.range==Text("inRange")) and 0 or 1
     local br=(b.range==Text("inRange")) and 0 or 1
     if ar~=br then return ar<br end
