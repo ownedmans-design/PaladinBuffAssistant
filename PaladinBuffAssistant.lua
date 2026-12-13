@@ -50,10 +50,30 @@ local BLESSINGS = {
   { short="BoM", label="Might", ids={19740,25782}, classes={WARRIOR=true,DEATHKNIGHT=true,ROGUE=true,HUNTER=true,PALADIN=true} },
   { short="BoW", label="Wisdom", ids={19742,25894}, classes={PALADIN=true,DRUID=true,SHAMAN=true,HUNTER=true,ROGUE=true,WARRIOR=true,MAGE=true,PRIEST=true,WARLOCK=true} },
 }
+-- Forever uses the modern C_Spell namespace; legacy GetSpellInfo is absent.
+local function SpellInfo(spellID)
+  if GetSpellInfo then
+    local name, _, icon = GetSpellInfo(spellID)
+    if name then return { name=name, iconID=icon } end
+  end
+  if C_Spell and C_Spell.GetSpellInfo then
+    return C_Spell.GetSpellInfo(spellID)
+  end
+  return nil
+end
+local function SpellName(spellID)
+  local info=SpellInfo(spellID)
+  return info and info.name or nil
+end
+local function SpellIcon(spellID)
+  local info=SpellInfo(spellID)
+  return info and (info.iconID or info.originalIconID) or nil
+end
+
 local blessingNames = {}
 for _, b in ipairs(BLESSINGS) do
   for index, id in ipairs(b.ids) do
-    local name = GetSpellInfo(id)
+    local name = SpellName(id)
     if name then blessingNames[name] = { short=b.short, greater=(index > 1) } end
   end
 end
@@ -99,7 +119,7 @@ local function BlessingStatus(unit)
   return found, next(found) ~= nil
 end
 local function UnitRange(unit)
-  local spellName = GetSpellInfo(19740)
+  local spellName = SpellName(19740)
   if spellName and IsSpellInRange then
     local result = IsSpellInRange(spellName, unit)
     if result == 1 then return Text("inRange") end
@@ -518,13 +538,13 @@ for i=1,16 do
   -- This avoids hard-coded WotLK icon guesses and follows the client's spell data.
   for j, spell in ipairs({20217,19740,19742}) do
     local short = ({"BoK","BoM","BoW"})[j]
-    local spellName = GetSpellInfo(spell)
+    local spellName = SpellName(spell)
     local holder = CreateFrame("Button",nil,row)
     holder:SetSize(48,18)
     holder:SetPoint("LEFT",name,"RIGHT",4+(j-1)*50,0)
     local icon = holder:CreateTexture(nil,"ARTWORK")
     icon:SetSize(16,16); icon:SetPoint("LEFT",0,0)
-    local _, _, iconTexture = GetSpellInfo(spell)
+    local iconTexture = SpellIcon(spell)
     icon:SetTexture(iconTexture or "Interface/Icons/INV_Misc_QuestionMark")
     local timer = holder:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(30); timer:SetJustifyH("LEFT")
