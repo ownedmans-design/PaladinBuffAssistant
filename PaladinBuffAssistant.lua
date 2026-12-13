@@ -628,11 +628,14 @@ function PBA.Update()
           state=nil
         end
       end
-      if entry.recommendation==short and (not state or state.status=="completed") then
+      if entry.recommendation==short and not state then
         assignmentState[key]={targetKey=targetKey,short=short,status="pending",baselineExpiration=aura and aura.expiration}
         state=assignmentState[key]
       end
-      if state then entry.assignmentStatus=state end
+      if state then
+        entry.assignmentStatuses=entry.assignmentStatuses or {}
+        entry.assignmentStatuses[short]=state
+      end
     end
   end
   for key,state in pairs(assignmentState) do
@@ -685,7 +688,11 @@ function PBA.Update()
       local row=rows[displayed]
       local playerKey=UnitGUID(entry.unit) or entry.name
       local processedMark=processedCycle[playerKey] and "|cff777777✓ |r" or ""
-      local taskMark=(entry.assignmentStatus and entry.assignmentStatus.status=="completed") and "|cff35d6a8✓ |r" or ""
+      local taskDone=false
+      for _,task in pairs(entry.assignmentStatuses or {}) do
+        if task.status=="completed" then taskDone=true; break end
+      end
+      local taskMark=taskDone and "|cff35d6a8✓ |r" or ""
       row.name:SetText(processedMark..taskMark.."|cff"..classColor..entry.name.."|r")
       for _,cell in ipairs(row.buffs) do
         local buff=entry.buffs[cell.short]
@@ -733,11 +740,14 @@ function PBA.Update()
         GameTooltip:SetText(UnitName(self.unit) or "?")
         GameTooltip:AddLine(Text("suggestion")..Suggested(unitClass),0.35,0.88,0.82)
         local tracked=PBA.lastEntriesByUnit and PBA.lastEntriesByUnit[self.unit]
-        if tracked and tracked.assignmentStatus then
-          if tracked.assignmentStatus.status=="completed" then
-            GameTooltip:AddLine(string.format(Text("taskDone"),tracked.assignmentStatus.completedBy or "?"),0.35,0.88,0.62,true)
-          else
-            GameTooltip:AddLine(string.format(Text("taskPending"),tracked.assignmentStatus.short),0.96,0.75,0.28,true)
+        if tracked and tracked.assignmentStatuses then
+          for _,short in ipairs({"BoK","BoM","BoW"}) do
+            local task=tracked.assignmentStatuses[short]
+            if task and task.status=="completed" then
+              GameTooltip:AddLine(string.format(Text("taskDone"),task.completedBy or "?").." ("..short..")",0.35,0.88,0.62,true)
+            elseif task then
+              GameTooltip:AddLine(string.format(Text("taskPending"),short),0.96,0.75,0.28,true)
+            end
           end
         end
         GameTooltip:Show()
@@ -764,10 +774,9 @@ function PBA.Update()
   local eligible,pendingTasks,completedTasks=0,0,0
   for _,entry in ipairs(entries) do
     if entry.recommendation then eligible=eligible+1 end
-    if entry.assignmentStatus then
-      if entry.assignmentStatus.status=="completed" then completedTasks=completedTasks+1
-      else pendingTasks=pendingTasks+1 end
-    end
+  end
+  for _,task in pairs(assignmentState) do
+    if task.status=="completed" then completedTasks=completedTasks+1 else pendingTasks=pendingTasks+1 end
   end
   cycleInfo:SetText(string.format(Text("cycleProgress"),cycleProcessed,eligible,pendingTasks,completedTasks))
   UpdateLabels()
