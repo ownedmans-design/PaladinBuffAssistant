@@ -87,15 +87,6 @@ local function FormatTime(seconds)
 end
 local function BlessingStatus(unit)
   local found = {}
-  -- Forever blocks aura enumeration while aura data is secret.
-  if C_Secrets and C_Secrets.ShouldAurasBeSecret then
-    local ok, restricted = pcall(C_Secrets.ShouldAurasBeSecret)
-    if ok and restricted then
-      found.unavailable=true
-      return found, false
-    end
-  end
-
   -- Spell-ID lookups are the supported addon-safe path in restricted states.
   local getAura = C_UnitAuras and C_UnitAuras.GetUnitAuraBySpellID
   if not getAura then
@@ -131,8 +122,13 @@ local function BlessingStatus(unit)
           found.ownBlessing=true
           found.ownBlessingShort=b.short
         end
-      elseif not ok then
-        found.unavailable=true
+      else
+        local secretAura=false
+        if C_Secrets and C_Secrets.ShouldSpellAuraBeSecret then
+          local secretOK, secretResult=pcall(C_Secrets.ShouldSpellAuraBeSecret,spellID)
+          secretAura=secretOK and secretResult or false
+        end
+        if not ok or secretAura then found.unavailable=true end
       end
     end
   end
