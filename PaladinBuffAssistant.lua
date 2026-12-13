@@ -232,7 +232,7 @@ requestButton=MakeButton(frame,174,26,Text("requestNone"),function()
 end)
 requestButton:SetPoint("BOTTOMRIGHT",-14,12)
 local footer=frame:CreateFontString(nil,"OVERLAY","GameFontDisableSmall")
-footer:SetPoint("BOTTOMRIGHT",-14,19); footer:SetText(Text("selectHint"))
+footer:SetPoint("BOTTOM",0,43); footer:SetText(Text("selectHint"))
 
 function PBA.Update()
   if not frame:IsShown() then return end
@@ -324,8 +324,9 @@ frame:RegisterEvent("PLAYER_ENTERING_WORLD")
 frame:RegisterEvent("GROUP_ROSTER_UPDATE")
 frame:RegisterEvent("UNIT_AURA")
 frame:RegisterEvent("CHAT_MSG_WHISPER")
-frame:SetScript("OnEvent",function(_,event,unit,message,sender)
+frame:SetScript("OnEvent",function(_,event,arg1,arg2)
   if event=="CHAT_MSG_WHISPER" then
+    local message, sender = arg1, arg2
     local command=string.upper((message or ""):match("^%s*(%S+)%s*$") or "")
     local aliases={BOK="BoK",KINGS="BoK",BOM="BoM",MIGHT="BoM",BOW="BoW",WISDOM="BoW"}
     local short=aliases[command]
@@ -335,7 +336,7 @@ frame:SetScript("OnEvent",function(_,event,unit,message,sender)
       UpdateLabels()
       DEFAULT_CHAT_FRAME:AddMessage("|cff35d6c8PBA:|r "..sender.." requested "..short..". Click the request button to select them.")
     end
-  elseif event~="UNIT_AURA" or (unit and (unit=="player" or unit:match("^party") or unit:match("^raid"))) then
+  elseif event~="UNIT_AURA" or (arg1 and (arg1=="player" or arg1:match("^party") or arg1:match("^raid"))) then
     PBA.Update()
   end
 end)
