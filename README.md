@@ -3,6 +3,9 @@
 A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-inspired dark interface.
 
 ## Features
+- Minimap launcher: a draggable Paladin Buff Assistant icon appears around the minimap; left-click toggles the main panel and right-click opens settings. Its angle is saved between sessions.
+- Group-size modes: switch the roster display between 5, 10, 20 and 40 players. The 40-player mode uses a scrollable roster so all raid members remain accessible without making the main window excessively tall.
+- Scrollable roster with up to 40 reusable player rows; the selected group-size mode controls how many filtered players are displayed.
 - Dark, compact panel with teal accents, draggable title bar and class-colored names.
 - Party and raid blessing icons with remaining-duration timers for each player (BoK, BoM and BoW), refreshed every second.
 - Greater Blessing variants are identified with a `G` marker (or `Б` in Russian) next to their remaining timer.
