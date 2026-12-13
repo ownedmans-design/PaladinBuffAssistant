@@ -13,6 +13,8 @@ A lightweight World of Warcraft: Forever paladin blessing tracker with an ElvUI-
 - Class filter and an `Issues only` filter for players missing recommended blessings, with expiring buffs or reported out of range.
 - Smart issue ordering: missing recommended blessings, expiring tracked buffs and out-of-range players are highlighted in the list; expiring buffs are prioritized.
 - `Next target` selects the best remaining player and prints the recommended blessing to cast manually. Selected players are visibly marked as processed for the current cycle; `Reset` starts the cycle again. The next-target action respects the active class and issue filters.
+- Blessing source tracking: the addon reads the aura caster where the client exposes it; hovering a blessing icon shows whether it was applied by you or another paladin.
+- Per-paladin blessing slots: an existing blessing from another paladin does not block you from contributing a different blessing. If your own blessing is already active on that player, the addon will not recommend replacing it with another of your blessings; it only recommends refreshing your own blessing when it is close to expiring. If two preferred blessings from other paladins are already present, it can recommend the remaining third blessing.
 - The next-target recommendation favors the class-priority blessing and players currently reported in range. Class priorities are simple heuristics and can be adjusted in code.
 - Optional sound warning when a tracked blessing has 2 minutes or less remaining; toggle it in the panel (enabled by default).
 - Click a player row to select that group member as your target before casting a blessing.
