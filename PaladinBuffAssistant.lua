@@ -14,6 +14,11 @@ local L = {
         available="Available", none="No blessing detected",
     hint="Use /pba to show or hide",
     suggestion="Suggested: ",
+    coverage="Full coverage: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d",
+    classFilter="Class: %s", allClasses="ALL", needsOnly="Needs only", allPlayers="Show all",
+    soundOn="Sound: ON", soundOff="Sound: OFF",
+    warningText="A tracked blessing is about to expire.",
+    classNames={WARRIOR="WARRIOR",PALADIN="PALADIN",HUNTER="HUNTER",ROGUE="ROGUE",PRIEST="PRIEST",SHAMAN="SHAMAN",MAGE="MAGE",WARLOCK="WARLOCK",DRUID="DRUID",DEATHKNIGHT="DK"},
   },
   ru = {
     title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда",
@@ -23,6 +28,11 @@ local L = {
         available="Есть баф", none="Благословение не найдено",
     hint="Команда /pba — показать или скрыть окно",
     suggestion="Подходит: ",
+    coverage="Полное покрытие: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d",
+    classFilter="Класс: %s", allClasses="ВСЕ", needsOnly="Только без бафов", allPlayers="Все игроки",
+    soundOn="Звук: ВКЛ", soundOff="Звук: ВЫКЛ",
+    warningText="Скоро закончится благословение.",
+    classNames={WARRIOR="ВОИН",PALADIN="ПАЛАДИН",HUNTER="ОХОТНИК",ROGUE="РАЗБОЙНИК",PRIEST="ЖРЕЦ",SHAMAN="ШАМАН",MAGE="МАГ",WARLOCK="ЧЕРНОКНИЖНИК",DRUID="ДРУИД",DEATHKNIGHT="ДК"},
   },
 }
 local function Text(key) return L[DB.language][key] or key end
@@ -57,7 +67,7 @@ local function BlessingStatus(unit)
     local blessing = blessingNames[name]
     if blessing then
       local remaining = (expiration and expiration > 0) and math.max(0, expiration - GetTime()) or nil
-      found[blessing.short] = { text=remaining and FormatTime(remaining) or "∞", seconds=remaining, greater=blessing.greater }
+      found[blessing.short] = { text=remaining and FormatTime(remaining) or "∞", seconds=remaining, expiration=expiration, greater=blessing.greater }
     end
   end
   return found, next(found) ~= nil
@@ -139,13 +149,47 @@ subtitle:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-4); subtitle:SetText(Text("sub
 local close=CreateFrame("Button",nil,frame,"UIPanelCloseButton")
 close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() frame:Hide() end)
 
-local langButton, announceButton, requestButton
+local langButton, announceButton, requestButton, classButton, needsButton, soundButton
+local classFilterIndex=1
+local needsOnly=false
+local classFilters={"ALL","WARRIOR","PALADIN","HUNTER","ROGUE","PRIEST","SHAMAN","MAGE","WARLOCK","DRUID","DEATHKNIGHT"}
+if DB.soundWarnings==nil then DB.soundWarnings=true end
+local warningState={}
+local lastWarningSound=0
+local function PlayExpiryWarning()
+  if not DB.soundWarnings or not PlaySoundFile then return end
+  local now=GetTime()
+  if now-lastWarningSound<4 then return end
+  lastWarningSound=now
+  PlaySoundFile("Sound\\Interface\\RaidWarning.ogg")
+end
+local function CheckExpiryWarnings(unit,buffs)
+  for _,short in ipairs({"BoK","BoM","BoW"}) do
+    local buff=buffs[short]
+    local key=unit..":"..short
+    if buff and buff.seconds and buff.seconds>0 and buff.seconds<=120 then
+      if warningState[key]~=buff.expiration then
+        warningState[key]=buff.expiration or true
+        PlayExpiryWarning()
+      end
+    elseif not buff then
+      warningState[key]=nil
+    end
+  end
+end
 local pendingRequests = {}
 local function UpdateLabels()
   title:SetText(Text("title")); subtitle:SetText(Text("subtitle"))
   if langButton then langButton:SetText(Text("language")) end
   if announceButton then announceButton:SetText(Text("announce")) end
   if requestButton then requestButton:SetText(#pendingRequests > 0 and (Text("requests")..": "..#pendingRequests) or Text("requestNone")) end
+  if classButton then
+    local token=classFilters[classFilterIndex]
+    local label=(token=="ALL") and Text("allClasses") or (Text("classNames")[token] or token)
+    classButton:SetText(string.format(Text("classFilter"),label))
+  end
+  if needsButton then needsButton:SetText(needsOnly and Text("allPlayers") or Text("needsOnly")) end
+  if soundButton then soundButton:SetText(DB.soundWarnings and Text("soundOn") or Text("soundOff")) end
 end
 langButton=MakeButton(frame,48,22,Text("language"),function()
   DB.language=(DB.language=="en") and "ru" or "en"
@@ -156,10 +200,27 @@ langButton:SetPoint("TOPRIGHT",-38,-63)
 
 local info=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 info:SetPoint("TOPLEFT",14,-66); info:SetText(Text("hint"))
+local coverage=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+coverage:SetPoint("TOPLEFT",14,-80); coverage:SetText("")
+classButton=MakeButton(frame,112,18,"",function()
+  classFilterIndex=classFilterIndex%#classFilters+1
+  UpdateLabels(); PBA.Update()
+end)
+classButton:SetPoint("TOPLEFT",12,-96)
+needsButton=MakeButton(frame,112,18,"",function()
+  needsOnly=not needsOnly
+  UpdateLabels(); PBA.Update()
+end)
+needsButton:SetPoint("TOPLEFT",130,-96)
+soundButton=MakeButton(frame,112,18,"",function()
+  DB.soundWarnings=not DB.soundWarnings
+  UpdateLabels()
+end)
+soundButton:SetPoint("TOPLEFT",248,-96)
 local rows={}
 for i=1,16 do
   local row=CreateFrame("Button",nil,frame)
-  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-96-(i-1)*20); row:SetPoint("TOPRIGHT",-10,-96-(i-1)*20)
+  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-120-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-120-(i-1)*19)
   Skin(row,(i%2==0) and C.panel or C.bg)
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
@@ -265,15 +326,26 @@ function PBA.Update()
     return (a.name or "") < (b.name or "")
   end)
 
-  local count=0
+  local count=#entries
   local needsBuff=0
+  local covered=0
+  local buffCounts={BoK=0,BoM=0,BoW=0}
+  local filtered={}
   for _,entry in ipairs(entries) do
-    count=count+1
-    if entry.priority>0 then needsBuff=needsBuff+1 end
-    if count<=#rows then
+    if entry.priority>0 then needsBuff=needsBuff+1 else covered=covered+1 end
+    for short in pairs(buffCounts) do if entry.buffs[short] then buffCounts[short]=buffCounts[short]+1 end end
+    CheckExpiryWarnings(entry.unit,entry.buffs)
+    local classMatches=(classFilters[classFilterIndex]=="ALL" or entry.class==classFilters[classFilterIndex])
+    local needsMatches=(not needsOnly or entry.priority>0)
+    if classMatches and needsMatches then filtered[#filtered+1]=entry end
+  end
+  local displayed=0
+  for _,entry in ipairs(filtered) do
+    displayed=displayed+1
+    if displayed<=#rows then
       local classColor=(entry.class and RAID_CLASS_COLORS[entry.class] and RAID_CLASS_COLORS[entry.class].colorStr) or "ffffff"
       local rangeText=UnitRange(entry.unit)
-      local row=rows[count]
+      local row=rows[displayed]
       row.name:SetText("|cff"..classColor..entry.name.."|r")
       for _,cell in ipairs(row.buffs) do
         local buff=entry.buffs[cell.short]
@@ -312,12 +384,15 @@ function PBA.Update()
       row.frame:Show()
     end
   end
-  for i=count+1,#rows do
+  for i=displayed+1,#rows do
     rows[i].name:SetText(""); rows[i].range:SetText(""); rows[i].unit=nil
     for _,cell in ipairs(rows[i].buffs) do cell.timer:SetText(""); cell.icon:SetAlpha(0.28) end
     rows[i].frame:Hide()
   end
   info:SetText(string.format(Text("group"),count).."  |  "..string.format(Text("needsBuff"),needsBuff))
+  local percent=(count>0) and math.floor(covered*100/count+0.5) or 0
+  coverage:SetText(string.format(Text("coverage"),covered,count,percent).."  |  "..string.format(Text("buffCounts"),buffCounts.BoK,buffCounts.BoM,buffCounts.BoW))
+  UpdateLabels()
 end
 
 frame:RegisterEvent("PLAYER_ENTERING_WORLD")
