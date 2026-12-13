@@ -14,7 +14,7 @@ local L = {
         available="Available", none="No blessing detected",
     hint="Use /pba to show or hide",
     suggestion="Suggested: ",
-    coverage="Full coverage: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d",
+    coverage="Full coverage: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Aura coverage: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Expiring ≤5m: %d",
     classFilter="Class: %s", allClasses="ALL", needsOnly="Needs only", allPlayers="Show all",
     soundOn="Sound: ON", soundOff="Sound: OFF",
     warningText="A tracked blessing is about to expire.",
@@ -31,7 +31,7 @@ local L = {
         available="Есть баф", none="Благословение не найдено",
     hint="Команда /pba — показать или скрыть окно",
     suggestion="Подходит: ",
-    coverage="Полное покрытие: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d",
+    coverage="Полное покрытие: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Покрытие: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Истекают ≤5м: %d",
     classFilter="Класс: %s", allClasses="ВСЕ", needsOnly="Только без бафов", allPlayers="Все игроки",
     soundOn="Звук: ВКЛ", soundOff="Звук: ВЫКЛ",
     warningText="Скоро закончится благословение.",
@@ -398,6 +398,8 @@ local coverage=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 coverage:SetPoint("TOPLEFT",14,-80); coverage:SetText("")
 local coordination=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 coordination:SetPoint("TOPLEFT",14,-116); coordination:SetText("")
+local dashboard=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+dashboard:SetPoint("TOPLEFT",14,-132); dashboard:SetText("")
 classButton=MakeButton(frame,112,18,"",function()
   classFilterIndex=classFilterIndex%#classFilters+1
   UpdateLabels(); PBA.Update()
@@ -416,7 +418,7 @@ soundButton:SetPoint("TOPLEFT",248,-96)
 local rows={}
 for i=1,16 do
   local row=CreateFrame("Button",nil,frame)
-  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-132-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-132-(i-1)*19)
+  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-150-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-150-(i-1)*19)
   Skin(row,(i%2==0) and C.panel or C.bg)
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
@@ -614,14 +616,20 @@ function PBA.Update()
   local covered=0
   local buffCounts={BoK=0,BoM=0,BoW=0}
   local missingCounts={BoK=0,BoM=0,BoW=0}
+  local expiringCounts={BoK=0,BoM=0,BoW=0}
   local paladinCount=0
   local filtered={}
   for _,entry in ipairs(entries) do
     if entry.class=="PALADIN" then paladinCount=paladinCount+1 end
     if entry.priority>0 then needsBuff=needsBuff+1 else covered=covered+1 end
     for short in pairs(buffCounts) do
-      if entry.buffs[short] then buffCounts[short]=buffCounts[short]+1
-      else missingCounts[short]=missingCounts[short]+1 end
+      local aura=entry.buffs[short]
+      if aura then
+        buffCounts[short]=buffCounts[short]+1
+        if aura.seconds and aura.seconds>0 and aura.seconds<=300 then expiringCounts[short]=expiringCounts[short]+1 end
+      else
+        missingCounts[short]=missingCounts[short]+1
+      end
     end
     CheckExpiryWarnings(entry.unit,entry.buffs)
     local classMatches=(classFilters[classFilterIndex]=="ALL" or entry.class==classFilters[classFilterIndex])
@@ -698,6 +706,7 @@ function PBA.Update()
   local percent=(count>0) and math.floor(covered*100/count+0.5) or 0
   coverage:SetText(string.format(Text("coverage"),covered,count,percent).."  |  "..string.format(Text("buffCounts"),buffCounts.BoK,buffCounts.BoM,buffCounts.BoW))
   coordination:SetText(string.format(Text("coordination"),paladinCount,missingCounts.BoK,missingCounts.BoM,missingCounts.BoW))
+  dashboard:SetText(string.format(Text("dashboard"),buffCounts.BoK,count,buffCounts.BoM,count,buffCounts.BoW,count,expiringCounts.BoK+expiringCounts.BoM+expiringCounts.BoW))
   local activePeers=0
   for guid,seen in pairs(peerLastSeen) do
     if GetTime()-seen<30 then activePeers=activePeers+1 else peerLastSeen[guid]=nil; peerRoles[guid]=nil end
