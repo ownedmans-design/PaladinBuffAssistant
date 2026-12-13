@@ -628,7 +628,7 @@ function PBA.Update()
           state=nil
         end
       end
-      if state and state.status=="pending" and not aura and entry.recommendation~=short then
+      if state and state.status=="pending" and entry.recommendation~=short then
         assignmentState[key]=nil
         state=nil
       end
