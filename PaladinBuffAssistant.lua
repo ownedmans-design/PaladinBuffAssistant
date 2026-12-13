@@ -12,7 +12,7 @@ local L = {
     close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
         available="Available", none="No blessing detected",
-    hint="Use /pba to show or hide", settings="Settings", profile="Profile: %s", compact="Compact: %s", on="ON", off="OFF", width="Width: %d", height="Height: %d", opacity="Opacity: %d%%", resetPosition="Reset position", closeSettings="Close",
+    hint="Use /pba to show or hide", settings="Settings", profile="Group size: %s", players="players", compact="Compact: %s", on="ON", off="OFF", width="Width: %d", height="Height: %d", opacity="Opacity: %d%%", resetPosition="Reset position", closeSettings="Close",
     suggestion="Suggested: ",
     coverage="Full coverage: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Aura coverage: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Expiring ≤5m: %d",
     classFilter="Class: %s", allClasses="ALL", needsOnly="Needs only", allPlayers="Show all",
@@ -29,7 +29,7 @@ local L = {
     close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
         available="Есть баф", none="Благословение не найдено",
-    hint="Команда /pba — показать или скрыть окно", settings="Настройки", profile="Профиль: %s", compact="Компактный режим: %s", on="ВКЛ", off="ВЫКЛ", width="Ширина: %d", height="Высота: %d", opacity="Прозрачность: %d%%", resetPosition="Сбросить позицию", closeSettings="Закрыть",
+    hint="Команда /pba — показать или скрыть окно", settings="Настройки", profile="Размер группы: %s", players="игроков", compact="Компактный режим: %s", on="ВКЛ", off="ВЫКЛ", width="Ширина: %d", height="Высота: %d", opacity="Прозрачность: %d%%", resetPosition="Сбросить позицию", closeSettings="Закрыть",
     suggestion="Подходит: ",
     coverage="Полное покрытие: %d/%d (%d%%)", buffCounts="BoK %d  BoM %d  BoW %d", dashboard="Покрытие: BoK %d/%d  BoM %d/%d  BoW %d/%d  |  Истекают ≤5м: %d",
     classFilter="Класс: %s", allClasses="ВСЕ", needsOnly="Только без бафов", allPlayers="Все игроки",
@@ -233,7 +233,9 @@ DB.panelWidth=math.max(360,math.min(480,tonumber(DB.panelWidth) or 390))
 DB.panelHeight=math.max(520,math.min(680,tonumber(DB.panelHeight) or 520))
 DB.panelAlpha=math.max(0.55,math.min(1,tonumber(DB.panelAlpha) or 1))
 DB.compact=DB.compact==true
-DB.profile=({raid10=true,raid25=true,raid40=true,dungeon=true})[DB.profile] and DB.profile or "raid10"
+local profileAliases={raid25="raid20",dungeon="group5"}
+DB.profile=profileAliases[DB.profile] or DB.profile
+DB.profile=({group5=true,raid10=true,raid20=true,raid40=true})[DB.profile] and DB.profile or "raid10"
 frame:SetSize(DB.panelWidth,DB.panelHeight); RestoreFramePosition()
 frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
 frame:SetScript("OnDragStart",frame.StartMoving)
@@ -253,13 +255,15 @@ local subtitle=header:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 subtitle:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-4); subtitle:SetText(Text("subtitle"))
 local close=CreateFrame("Button",nil,frame,"UIPanelCloseButton")
 close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() frame:Hide() end)
+local langButton, announceButton, requestButton, classButton, needsButton, soundButton, nextButton, resetButton, settingsButton
+local settingsPanel, profileButton, compactButton, widthButton, heightButton, alphaButton, positionButton, closeSettingsButton
+local UpdateRosterScrollSize
 settingsButton=MakeButton(frame,24,20,"...",function() if settingsPanel:IsShown() then settingsPanel:Hide() else settingsPanel:Show() end end)
 settingsButton:SetPoint("RIGHT",close,"LEFT",-2,0)
 
-local langButton, announceButton, requestButton, classButton, needsButton, soundButton, nextButton, resetButton, settingsButton
-local settingsPanel, profileButton, compactButton, widthButton, heightButton, alphaButton, positionButton, closeSettingsButton
-local profileNames={raid10="Raid 10",raid25="Raid 25",raid40="Raid 40",dungeon="Dungeon"}
-local profileOrder={"raid10","raid25","raid40","dungeon"}
+local profileNames={group5="5",raid10="10",raid20="20",raid40="40"}
+local profileOrder={"group5","raid10","raid20","raid40"}
+local profileLimits={group5=5,raid10=10,raid20=20,raid40=40}
 local classFilterIndex=1
 local needsOnly=false
 local processedCycle={}
@@ -454,7 +458,7 @@ local function UpdateLabels()
   if resetButton then resetButton:SetText(Text("resetCycle")) end
   if soundButton then soundButton:SetText(DB.soundWarnings and Text("soundOn") or Text("soundOff")) end
   if settingsButton then settingsButton:SetText("...") end
-  if profileButton then profileButton:SetText(string.format(Text("profile"),profileNames[DB.profile] or DB.profile)) end
+  if profileButton then profileButton:SetText(string.format(Text("profile"),(profileNames[DB.profile] or "10").." "..Text("players"))) end
   if compactButton then compactButton:SetText(string.format(Text("compact"),DB.compact and Text("on") or Text("off"))) end
   if widthButton then widthButton:SetText(string.format(Text("width"),DB.panelWidth)) end
   if heightButton then heightButton:SetText(string.format(Text("height"),DB.panelHeight)) end
@@ -482,6 +486,7 @@ local function ApplyWindowSettings()
   frame:SetSize(DB.panelWidth,DB.panelHeight)
   frame:SetAlpha(DB.panelAlpha)
   frame:SetScale(DB.compact and 0.9 or 1)
+  if UpdateRosterScrollSize then UpdateRosterScrollSize() end
   if frame:IsShown() then PBA.Update() end
   UpdateLabels()
 end
@@ -490,7 +495,7 @@ profileButton=MakeButton(settingsPanel,174,20,"",function()
   for i,key in ipairs(profileOrder) do if key==DB.profile then index=i; break end end
   index=index%#profileOrder+1
   DB.profile=profileOrder[index]
-  local sizes={raid10={390,520},raid25={410,560},raid40={440,620},dungeon={370,520}}
+  local sizes={group5={390,520},raid10={400,540},raid20={420,560},raid40={440,580}}
   DB.panelWidth=sizes[DB.profile][1]; DB.panelHeight=sizes[DB.profile][2]
   ApplyWindowSettings()
 end)
@@ -546,10 +551,22 @@ soundButton=MakeButton(frame,112,18,"",function()
   UpdateLabels()
 end)
 soundButton:SetPoint("TOPLEFT",248,-96)
+local rosterScroll=CreateFrame("ScrollFrame",nil,frame,"ScrollFrameTemplate")
+rosterScroll:SetPoint("TOPLEFT",10,-150)
+rosterScroll:SetPoint("BOTTOMRIGHT",-26,98)
+rosterScroll:EnableMouseWheel(true)
+local rosterContent=CreateFrame("Frame",nil,rosterScroll)
+rosterContent:SetSize(1,800)
+rosterScroll:SetScrollChild(rosterContent)
+rosterScroll:SetScript("OnMouseWheel",function(self,delta)
+  local current=self:GetVerticalScroll() or 0
+  local maximum=self:GetVerticalScrollRange() or 0
+  self:SetVerticalScroll(math.max(0,math.min(maximum,current-delta*60)))
+end)
 local rows={}
-for i=1,16 do
-  local row=CreateFrame("Button",nil,frame,"BackdropTemplate")
-  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-150-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-150-(i-1)*19)
+for i=1,40 do
+  local row=CreateFrame("Button",nil,rosterContent,"BackdropTemplate")
+  row:SetHeight(19); row:SetPoint("TOPLEFT",0,-(i-1)*20); row:SetPoint("TOPRIGHT",-2,-(i-1)*20)
   Skin(row,(i%2==0) and C.panel or C.bg)
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
@@ -606,6 +623,15 @@ for i=1,16 do
   range:SetPoint("RIGHT",-5,0); range:SetWidth(68); range:SetJustifyH("RIGHT")
   rows[i]={frame=row,name=name,buffs=buffs,range=range,unit=nil}
 end
+UpdateRosterScrollSize=function()
+  local width=math.max(100,(rosterScroll:GetWidth() or 0)-24)
+  rosterContent:SetWidth(width)
+  rosterContent:SetHeight(#rows*20)
+  for _,row in ipairs(rows) do row.frame:SetWidth(width) end
+  if rosterScroll.UpdateScrollChildRect then rosterScroll:UpdateScrollChildRect() end
+end
+rosterScroll:SetScript("OnSizeChanged",function() if UpdateRosterScrollSize then UpdateRosterScrollSize() end end)
+UpdateRosterScrollSize()
 announceButton=MakeButton(frame,170,26,Text("announce"),function()
   local channel
   if GetNumRaidMembers and GetNumRaidMembers()>0 then channel="RAID"
@@ -812,9 +838,11 @@ function PBA.Update()
     if classMatches and needsMatches then filtered[#filtered+1]=entry end
   end
   local displayed=0
+  local displayLimit=profileLimits[DB.profile] or 10
   for _,entry in ipairs(filtered) do
-    displayed=displayed+1
-    if displayed<=#rows then
+    if displayed<displayLimit then
+      displayed=displayed+1
+      if displayed<=#rows then
       local classColor=(entry.class and RAID_CLASS_COLORS[entry.class] and RAID_CLASS_COLORS[entry.class].colorStr) or "ffffff"
       local rangeText=entry.range
       local row=rows[displayed]
@@ -891,6 +919,7 @@ function PBA.Update()
       end)
       row.frame:SetScript("OnLeave",function() GameTooltip:Hide() end)
       row.frame:Show()
+      end
     end
   end
   for i=displayed+1,#rows do
@@ -960,3 +989,65 @@ SlashCmdList.PALADINBUFFASSISTANT=function()
   if frame:IsShown() then frame:Hide() else frame:Show(); PBA.Update() end
 end
 UpdateLabels()
+
+-- Draggable minimap launcher: left-click toggles the panel, right-click opens settings.
+local minimapButton
+local function UpdateMinimapButtonPosition()
+  if not minimapButton or not Minimap then return end
+  local angle=math.rad(tonumber(DB.minimapAngle) or 220)
+  minimapButton:ClearAllPoints()
+  minimapButton:SetPoint("CENTER",Minimap,"CENTER",math.cos(angle)*80,math.sin(angle)*80)
+end
+if Minimap then
+  DB.minimapAngle=tonumber(DB.minimapAngle) or 220
+  minimapButton=CreateFrame("Button","PaladinBuffAssistantMinimapButton",Minimap)
+  minimapButton:SetSize(32,32)
+  minimapButton:SetFrameStrata("MEDIUM")
+  minimapButton:SetFrameLevel(8)
+  minimapButton:EnableMouse(true)
+  minimapButton:RegisterForClicks("LeftButtonUp","RightButtonUp")
+  minimapButton:RegisterForDrag("LeftButton")
+  local icon=minimapButton:CreateTexture(nil,"BACKGROUND")
+  icon:SetSize(20,20); icon:SetPoint("CENTER",0,1)
+  icon:SetTexture("Interface/Icons/Spell_Holy_SealOfWisdom")
+  local border=minimapButton:CreateTexture(nil,"OVERLAY")
+  border:SetSize(52,52); border:SetPoint("TOPLEFT")
+  border:SetTexture("Interface/Minimap/MiniMap-TrackingBorder")
+  local highlight=minimapButton:CreateTexture(nil,"HIGHLIGHT")
+  highlight:SetAllPoints()
+  highlight:SetTexture("Interface/Minimap/UI-Minimap-ZoomButton-Highlight")
+  highlight:SetBlendMode("ADD")
+  minimapButton:SetScript("OnClick",function(_,button)
+    if button=="RightButton" then
+      if not frame:IsShown() then frame:Show(); PBA.Update() end
+      settingsPanel:Show()
+    elseif frame:IsShown() then
+      frame:Hide()
+    else
+      frame:Show(); PBA.Update()
+    end
+  end)
+  minimapButton:SetScript("OnDragStart",function(self)
+    self:SetScript("OnUpdate",function()
+      local mx,my=Minimap:GetCenter()
+      local px,py=GetCursorPosition()
+      local scale=Minimap:GetEffectiveScale() or 1
+      px,py=px/scale,py/scale
+      DB.minimapAngle=math.deg(math.atan2(py-my,px-mx))
+      UpdateMinimapButtonPosition()
+    end)
+  end)
+  minimapButton:SetScript("OnDragStop",function(self) self:SetScript("OnUpdate",nil) end)
+  minimapButton:SetScript("OnEnter",function(self)
+    GameTooltip:SetOwner(self,"ANCHOR_LEFT")
+    GameTooltip:SetText("Paladin Buff Assistant")
+    GameTooltip:AddLine("Left-click: show / hide",0.7,0.8,0.8)
+    GameTooltip:AddLine("Right-click: settings",0.7,0.8,0.8)
+    GameTooltip:AddLine("Drag: move button",0.7,0.8,0.8)
+    GameTooltip:Show()
+  end)
+  minimapButton:SetScript("OnLeave",function() GameTooltip:Hide() end)
+  UpdateMinimapButtonPosition()
+end
+
+
