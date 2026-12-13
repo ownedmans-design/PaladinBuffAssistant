@@ -673,8 +673,8 @@ for i=1,40 do
   rowHighlight:SetTexture("Interface/Buttons/WHITE8X8")
   rowHighlight:SetVertexColor(unpack(C.rowHover))
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
-  SetFontStyle(name,10,"",C.text)
-  name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
+  SetFontStyle(name,9,"",C.text)
+  name:SetPoint("LEFT",8,0); name:SetWidth(124); name:SetJustifyH("LEFT")
   local buffs = {}
   -- Ask the Forever client for each spell's actual icon texture.
   -- This avoids hard-coded WotLK icon guesses and follows the client's spell data.
