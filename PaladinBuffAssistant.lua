@@ -88,15 +88,26 @@ end
 local function BlessingStatus(unit)
   local found = {}
   for i=1,40 do
-    local name, _, _, _, _, duration, expiration, caster = UnitBuff(unit,i)
-    if not name then break end
-    local blessing = blessingNames[name]
+    local aura
+    if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+      aura = C_UnitAuras.GetAuraDataByIndex(unit,i,"HELPFUL")
+    elseif C_UnitAuras and C_UnitAuras.GetBuffDataByIndex then
+      aura = C_UnitAuras.GetBuffDataByIndex(unit,i)
+    elseif UnitBuff then
+      local name,_,_,_,_,_,expiration,caster,_,_,spellID = UnitBuff(unit,i)
+      if name then aura={name=name,expirationTime=expiration,sourceUnit=caster,spellId=spellID} end
+    end
+    if not aura then break end
+    local name=aura.name
+    local blessing = name and blessingNames[name]
     if blessing then
+      local expiration=aura.expirationTime
       local remaining = (expiration and expiration > 0) and math.max(0, expiration - GetTime()) or nil
+      local caster=aura.sourceUnit
       local isOwn = caster and ((UnitIsUnit and UnitIsUnit(caster,"player")) or caster=="player") or false
-      local casterName = caster and UnitName(caster) or nil
+      local casterName = caster and UnitName and UnitName(caster) or nil
       local casterClass
-      if caster and UnitExists(caster) then
+      if caster and UnitExists and UnitExists(caster) and UnitClass then
         local _,classToken=UnitClass(caster)
         casterClass=classToken
       end
@@ -105,7 +116,7 @@ local function BlessingStatus(unit)
         found[blessing.short] = {
           text=remaining and FormatTime(remaining) or "∞",
           seconds=remaining, expiration=expiration, greater=blessing.greater,
-          caster=caster, casterGUID=(caster and UnitExists(caster)) and UnitGUID(caster) or nil,
+          caster=caster, casterGUID=(caster and UnitExists and UnitExists(caster) and UnitGUID) and UnitGUID(caster) or nil,
           casterName=casterName, isOwn=isOwn,
           fromOtherPaladin=(not isOwn and casterClass=="PALADIN") or false,
         }
