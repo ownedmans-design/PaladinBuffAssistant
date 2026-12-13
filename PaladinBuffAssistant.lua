@@ -689,7 +689,7 @@ for i=1,40 do
     holder:SetAttribute("type","spell")
     holder:SetAttribute("spell",spell)
     holder:SetAttribute("unit","target")
-    holder:SetPoint("LEFT",name,"RIGHT",4+(j-1)*50,0)
+    holder:SetPoint("LEFT",row,"LEFT",136+(j-1)*50,0)
     local icon = holder:CreateTexture(nil,"ARTWORK")
     icon:SetSize(16,16); icon:SetPoint("LEFT",0,0)
     local iconTexture = SpellIcon(spell)
