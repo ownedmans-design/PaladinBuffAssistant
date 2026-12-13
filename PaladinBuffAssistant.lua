@@ -7,7 +7,7 @@ if DB.language ~= "ru" and DB.language ~= "en" then DB.language = "en" end
 
 local L = {
   en = {
-    title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker",
+    title="Paladin Buff Assistant", subtitle="Party & raid blessing tracker", coordination="Paladins: %d | Missing: BoK %d  BoM %d  BoW %d", sourceOwnMark="Y", sourcePaladinMark="P", sourceUnknownMark="?",
     player="PLAYER", missing="NO TRACKED BUFF", group="Group members: %d", needsBuff="Need recommended buffs: %d", inRange="IN RANGE", outRange="TOO FAR", unknownRange="RANGE ?", selectHint="Click a player to target them",
     close="Close", language="RU", announce="Announce buffs", clickHint="Target selected. Cast the blessing manually: ", requests="Whisper requests", requestNone="No requests", requestSelected="Target selected for ", greaterMark="G",
     announceText="Paladin buffs available: BoK (Kings), BoM (Might), BoW (Wisdom). Whisper me BoK, BoM or BoW and I will buff you.",
@@ -24,7 +24,7 @@ local L = {
     classNames={WARRIOR="WARRIOR",PALADIN="PALADIN",HUNTER="HUNTER",ROGUE="ROGUE",PRIEST="PRIEST",SHAMAN="SHAMAN",MAGE="MAGE",WARLOCK="WARLOCK",DRUID="DRUID",DEATHKNIGHT="DK"},
   },
   ru = {
-    title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда",
+    title="Paladin Buff Assistant", subtitle="Отслеживание бафов группы и рейда", coordination="Паладинов: %d | Нет бафа: BoK %d  BoM %d  BoW %d", sourceOwnMark="Я", sourcePaladinMark="П", sourceUnknownMark="?",
     player="ИГРОК", missing="НЕТ БАФА", group="Игроков в группе: %d", needsBuff="Нужен рекомендуемый баф: %d", inRange="В ДАЛЬНОСТИ", outRange="ДАЛЕКО", unknownRange="ДАЛЬНОСТЬ ?", selectHint="Нажмите на игрока, чтобы выбрать его целью",
     close="Закрыть", language="EN", announce="Сообщить о бафах", clickHint="Цель выбрана. Примените благословение вручную: ", requests="Запросы Whisper", requestNone="Нет запросов", requestSelected="Выбрана цель для ", greaterMark="Б",
     announceText="Паладин может дать бафы: BoK (Kings), BoM (Might), BoW (Wisdom). Напишите мне в личные сообщения: BoK, BoM или BoW, и я вас бафну.",
@@ -180,7 +180,7 @@ local function MakeButton(parent, width, height, label, onClick)
 end
 
 local frame=CreateFrame("Frame","PaladinBuffAssistantFrame",UIParent)
-frame:SetWidth(390); frame:SetHeight(500); frame:SetPoint("CENTER")
+frame:SetWidth(390); frame:SetHeight(520); frame:SetPoint("CENTER")
 frame:SetMovable(true); frame:EnableMouse(true); frame:RegisterForDrag("LeftButton")
 frame:SetScript("OnDragStart",frame.StartMoving); frame:SetScript("OnDragStop",frame.StopMovingOrSizing)
 Skin(frame,C.bg); frame:Hide()
@@ -256,6 +256,8 @@ local info=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 info:SetPoint("TOPLEFT",14,-66); info:SetText(Text("hint"))
 local coverage=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 coverage:SetPoint("TOPLEFT",14,-80); coverage:SetText("")
+local coordination=frame:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
+coordination:SetPoint("TOPLEFT",14,-116); coordination:SetText("")
 classButton=MakeButton(frame,112,18,"",function()
   classFilterIndex=classFilterIndex%#classFilters+1
   UpdateLabels(); PBA.Update()
@@ -274,7 +276,7 @@ soundButton:SetPoint("TOPLEFT",248,-96)
 local rows={}
 for i=1,16 do
   local row=CreateFrame("Button",nil,frame)
-  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-120-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-120-(i-1)*19)
+  row:SetHeight(19); row:SetPoint("TOPLEFT",10,-132-(i-1)*19); row:SetPoint("TOPRIGHT",-10,-132-(i-1)*19)
   Skin(row,(i%2==0) and C.panel or C.bg)
   local name=row:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
   name:SetPoint("LEFT",8,0); name:SetWidth(112); name:SetJustifyH("LEFT")
@@ -293,6 +295,10 @@ for i=1,16 do
     icon:SetTexture(iconTexture or "Interface/Icons/INV_Misc_QuestionMark")
     local timer = holder:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
     timer:SetPoint("LEFT",icon,"RIGHT",2,0); timer:SetWidth(30); timer:SetJustifyH("LEFT")
+    local source = holder:CreateFontString(nil,"OVERLAY","GameFontNormalSmall")
+    source:SetFont("Fonts\\FRIZQT__.TTF",8,"OUTLINE")
+    source:SetPoint("TOPRIGHT",icon,"TOPRIGHT",2,3)
+    source:SetWidth(9); source:SetJustifyH("RIGHT")
     holder:SetScript("OnClick",function()
       if row.unit and UnitExists(row.unit) then
         TargetUnit(row.unit)
@@ -311,13 +317,15 @@ for i=1,16 do
           GameTooltip:AddLine(string.format(Text("sourcePaladin"),aura.casterName),0.35,0.88,0.82,true)
         elseif aura.fromOtherPaladin then
           GameTooltip:AddLine(Text("sourceUnknown"),0.35,0.88,0.82,true)
+        elseif aura.caster then
+          GameTooltip:AddLine(Text("sourceUnknown"),0.75,0.75,0.75,true)
         end
       end
       GameTooltip:AddLine(Text("selectHint"),0.7,0.8,0.8,true)
       GameTooltip:Show()
     end)
     holder:SetScript("OnLeave",function() GameTooltip:Hide() end)
-    buffs[j]={icon=icon,timer=timer,short=short,button=holder}
+    buffs[j]={icon=icon,timer=timer,source=source,short=short,button=holder}
   end
   local range=row:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
   range:SetPoint("RIGHT",-5,0); range:SetWidth(68); range:SetJustifyH("RIGHT")
@@ -445,10 +453,16 @@ function PBA.Update()
   local needsBuff=0
   local covered=0
   local buffCounts={BoK=0,BoM=0,BoW=0}
+  local missingCounts={BoK=0,BoM=0,BoW=0}
+  local paladinCount=0
   local filtered={}
   for _,entry in ipairs(entries) do
+    if entry.class=="PALADIN" then paladinCount=paladinCount+1 end
     if entry.priority>0 then needsBuff=needsBuff+1 else covered=covered+1 end
-    for short in pairs(buffCounts) do if entry.buffs[short] then buffCounts[short]=buffCounts[short]+1 end end
+    for short in pairs(buffCounts) do
+      if entry.buffs[short] then buffCounts[short]=buffCounts[short]+1
+      else missingCounts[short]=missingCounts[short]+1 end
+    end
     CheckExpiryWarnings(entry.unit,entry.buffs)
     local classMatches=(classFilters[classFilterIndex]=="ALL" or entry.class==classFilters[classFilterIndex])
     local needsMatches=(not needsOnly or entry.hasIssue)
@@ -468,6 +482,15 @@ function PBA.Update()
         local buff=entry.buffs[cell.short]
         if buff then
           cell.timer:SetText(buff.text..(buff.greater and Text("greaterMark") or ""))
+          if buff.isOwn then
+            cell.source:SetText(Text("sourceOwnMark")); cell.source:SetTextColor(0.35,0.88,0.62)
+          elseif buff.fromOtherPaladin then
+            cell.source:SetText(Text("sourcePaladinMark")); cell.source:SetTextColor(0.35,0.88,0.82)
+          elseif buff.caster then
+            cell.source:SetText(Text("sourceUnknownMark")); cell.source:SetTextColor(0.72,0.72,0.72)
+          else
+            cell.source:SetText("")
+          end
           if buff.seconds and buff.seconds<=120 then
             cell.timer:SetTextColor(0.98,0.34,0.30)
           elseif buff.seconds and buff.seconds<=600 then
@@ -479,6 +502,7 @@ function PBA.Update()
         else
           cell.timer:SetText("--")
           cell.timer:SetTextColor(0.52,0.56,0.58)
+          cell.source:SetText("")
           cell.icon:SetAlpha(0.28)
         end
       end
@@ -503,12 +527,13 @@ function PBA.Update()
   end
   for i=displayed+1,#rows do
     rows[i].name:SetText(""); rows[i].range:SetText(""); rows[i].unit=nil
-    for _,cell in ipairs(rows[i].buffs) do cell.timer:SetText(""); cell.icon:SetAlpha(0.28) end
+    for _,cell in ipairs(rows[i].buffs) do cell.timer:SetText(""); cell.source:SetText(""); cell.icon:SetAlpha(0.28) end
     rows[i].frame:Hide()
   end
   info:SetText(string.format(Text("group"),count).."  |  "..string.format(Text("needsBuff"),needsBuff))
   local percent=(count>0) and math.floor(covered*100/count+0.5) or 0
   coverage:SetText(string.format(Text("coverage"),covered,count,percent).."  |  "..string.format(Text("buffCounts"),buffCounts.BoK,buffCounts.BoM,buffCounts.BoW))
+  coordination:SetText(string.format(Text("coordination"),paladinCount,missingCounts.BoK,missingCounts.BoM,missingCounts.BoW))
   local eligible=0
   for _,entry in ipairs(entries) do
     if RecommendedBuff(entry.class,entry.buffs) then eligible=eligible+1 end
