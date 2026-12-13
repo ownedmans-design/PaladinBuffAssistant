@@ -327,7 +327,9 @@ nextButton=MakeButton(frame,142,24,Text("nextTarget"),function()
   for _,entry in ipairs(PBA.lastEntries or {}) do
     local key=UnitGUID(entry.unit) or entry.name
     local recommendation=RecommendedBuff(entry.class,entry.buffs)
-    if recommendation and not processedCycle[key] then
+    local classMatches=(classFilters[classFilterIndex]=="ALL" or entry.class==classFilters[classFilterIndex])
+    local issueMatches=(not needsOnly or entry.hasIssue)
+    if recommendation and not processedCycle[key] and classMatches and issueMatches then
       candidates[#candidates+1]={entry=entry,key=key,recommendation=recommendation}
     end
   end
@@ -419,7 +421,9 @@ function PBA.Update()
       local classColor=(entry.class and RAID_CLASS_COLORS[entry.class] and RAID_CLASS_COLORS[entry.class].colorStr) or "ffffff"
       local rangeText=entry.range
       local row=rows[displayed]
-      row.name:SetText("|cff"..classColor..entry.name.."|r")
+      local playerKey=UnitGUID(entry.unit) or entry.name
+      local processedMark=processedCycle[playerKey] and "|cff777777✓ |r" or ""
+      row.name:SetText(processedMark.."|cff"..classColor..entry.name.."|r")
       for _,cell in ipairs(row.buffs) do
         local buff=entry.buffs[cell.short]
         if buff then
