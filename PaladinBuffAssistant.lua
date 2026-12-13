@@ -214,7 +214,7 @@ local subtitle=header:CreateFontString(nil,"OVERLAY","GameFontHighlightSmall")
 subtitle:SetPoint("TOPLEFT",title,"BOTTOMLEFT",0,-4); subtitle:SetText(Text("subtitle"))
 local close=CreateFrame("Button",nil,frame,"UIPanelCloseButton")
 close:SetPoint("TOPRIGHT",-2,-2); close:SetScript("OnClick",function() frame:Hide() end)
-settingsButton=MakeButton(frame,24,20,"⚙",function() if settingsPanel:IsShown() then settingsPanel:Hide() else settingsPanel:Show() end end)
+settingsButton=MakeButton(frame,24,20,"...",function() if settingsPanel:IsShown() then settingsPanel:Hide() else settingsPanel:Show() end end)
 settingsButton:SetPoint("RIGHT",close,"LEFT",-2,0)
 
 local langButton, announceButton, requestButton, classButton, needsButton, soundButton, nextButton, resetButton, settingsButton
@@ -413,7 +413,7 @@ local function UpdateLabels()
   if nextButton then nextButton:SetText(Text("nextTarget")) end
   if resetButton then resetButton:SetText(Text("resetCycle")) end
   if soundButton then soundButton:SetText(DB.soundWarnings and Text("soundOn") or Text("soundOff")) end
-  if settingsButton then settingsButton:SetText("⚙") end
+  if settingsButton then settingsButton:SetText("...") end
   if profileButton then profileButton:SetText(string.format(Text("profile"),profileNames[DB.profile] or DB.profile)) end
   if compactButton then compactButton:SetText(string.format(Text("compact"),DB.compact and Text("on") or Text("off"))) end
   if widthButton then widthButton:SetText(string.format(Text("width"),DB.panelWidth)) end
