@@ -426,7 +426,8 @@ function PBA.Update()
   for _,entry in ipairs(entries) do
     entry.range=UnitRange(entry.unit)
     entry.expiring=HasExpiringBuff(entry.buffs)
-    entry.hasIssue=(entry.priority>0 or entry.expiring or entry.range==Text("outRange"))
+    entry.recommendation=RecommendedBuff(entry.class,entry.buffs)
+    entry.hasIssue=(entry.recommendation~=nil or entry.expiring or entry.range==Text("outRange"))
   end
   table.sort(entries,function(a,b)
     if a.priority~=b.priority then return a.priority>b.priority end
